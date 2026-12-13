@@ -245,16 +245,71 @@ export function statusEmprestimo(total: number, pago: number): StatusEmprestimoC
   return 'em_aberto';
 }
 
-/** Conta parcelas quitadas por inteiro. Uma parcela só entra quando o valor dela foi coberto. */
-export function contarParcelasPagas(valoresParcela: number[], pago: number): number {
-  let restantePago = arredondarDinheiro(pago);
-  let pagas = 0;
-  for (const original of valoresParcela) {
-    const aplicado = Math.min(restantePago, original);
-    restantePago = arredondarDinheiro(restantePago - aplicado);
-    if (arredondarDinheiro(original - aplicado) <= 0) pagas += 1;
+export interface ParcelaEmprestimoDetalhe {
+  /** 0 = a parcela mais antiga. */
+  indice: number;
+  mes: string | null;
+  valor: number;
+  pago: number;
+  pendente: number;
+}
+
+function indiceParcelaQuitacao(quitacao: QuitacaoCartao): number | null {
+  const indice = quitacao.parcelaIndice;
+  if (typeof indice !== 'number' || !Number.isInteger(indice) || indice < 0) return null;
+  return indice;
+}
+
+/**
+ * Abre cada parcela da compra.
+ * Quitação com índice cobre aquela parcela. Quitação sem índice abate as mais antigas ainda em aberto.
+ */
+export function detalharParcelasEmprestimo(
+  dataCompra: string,
+  total: number,
+  quantidade: number,
+  quitacoes: QuitacaoCartao[],
+  compraId: number
+): ParcelaEmprestimoDetalhe[] {
+  const n = Math.max(1, Math.floor(quantidade) || 1);
+  const valores = distribuirValorParcelas(total, n).map((valor) => arredondarDinheiro(valor));
+  const pagos = valores.map(() => 0);
+  const daCompra = quitacoes.filter((q) => q.compraId === compraId);
+
+  const aplicar = (indice: number, valor: number): number => {
+    if (indice < 0 || indice >= n) return valor;
+    const espaco = arredondarDinheiro(valores[indice] - pagos[indice]);
+    if (espaco <= 0) return valor;
+    const usado = Math.min(arredondarDinheiro(valor), espaco);
+    pagos[indice] = arredondarDinheiro(pagos[indice] + usado);
+    return arredondarDinheiro(valor - usado);
+  };
+
+  let restanteLivre = 0;
+  for (const quitacao of daCompra) {
+    const valor = arredondarDinheiro(quitacao.valor);
+    if (valor <= 0) continue;
+    const indice = indiceParcelaQuitacao(quitacao);
+    if (indice === null) {
+      restanteLivre = arredondarDinheiro(restanteLivre + valor);
+      continue;
+    }
+    restanteLivre = arredondarDinheiro(restanteLivre + aplicar(indice, valor));
   }
-  return pagas;
+  for (let i = 0; i < n && restanteLivre > 0; i++) {
+    restanteLivre = aplicar(i, restanteLivre);
+  }
+
+  return valores.map((valor, indice) => {
+    const pago = arredondarDinheiro(Math.min(valor, pagos[indice]));
+    return {
+      indice,
+      mes: mesParcelaCompra(dataCompra, indice),
+      valor,
+      pago,
+      pendente: arredondarDinheiro(Math.max(0, valor - pago)),
+    };
+  });
 }
 
 export function listarEmprestimosCartao(
@@ -270,7 +325,13 @@ export function listarEmprestimosCartao(
     if (!cartao) continue;
 
     const parcelas = Math.max(1, Math.floor(compra.parcelas) || 1);
-    const valoresParcela = distribuirValorParcelas(compra.total, parcelas);
+    const detalhes = detalharParcelasEmprestimo(
+      compra.data,
+      compra.total,
+      parcelas,
+      quitacoes,
+      compra.id
+    );
     const total = arredondarDinheiro(compra.total);
     const pago = Math.min(total, totalQuitadoCompra(quitacoes, compra.id));
     const saldo = arredondarDinheiro(Math.max(0, total - pago));
@@ -281,8 +342,8 @@ export function listarEmprestimosCartao(
       fornecedor: compra.fornecedor,
       cartao,
       parcelas,
-      parcelasPagas: contarParcelasPagas(valoresParcela, pago),
-      valorParcela: valoresParcela[0] ?? 0,
+      parcelasPagas: detalhes.filter((p) => p.pendente <= 0).length,
+      valorParcela: detalhes[0]?.valor ?? 0,
       total,
       pago,
       saldo,
@@ -333,7 +394,8 @@ export function totalEmprestadoGeral(emprestimos: EmprestimoCartao[]): number {
 }
 
 /**
- * Parcelas ainda em aberto: quitações abatem as parcelas mais antigas de cada empréstimo.
+ * Parcelas ainda em aberto.
+ * Quitação de uma parcela cobre aquele mês. Quitação sem parcela abate as mais antigas.
  */
 export function calcularParcelasEmAberto(
   compras: Compra[],
@@ -348,20 +410,18 @@ export function calcularParcelasEmAberto(
     if (!cartao) continue;
     if (!parseDataCompra(compra.data)) continue;
 
-    const parcelas = Math.max(1, Math.floor(compra.parcelas) || 1);
-    const valoresParcela = distribuirValorParcelas(compra.total, parcelas);
-    let restantePago = totalQuitadoCompra(quitacoes, compra.id);
+    const detalhes = detalharParcelasEmprestimo(
+      compra.data,
+      compra.total,
+      compra.parcelas,
+      quitacoes,
+      compra.id
+    );
 
-    for (let i = 0; i < parcelas; i++) {
-      const original = valoresParcela[i];
-      const aplicado = Math.min(restantePago, original);
-      restantePago = arredondarDinheiro(restantePago - aplicado);
-      const devido = arredondarDinheiro(original - aplicado);
-      if (devido <= 0) continue;
-      const mes = mesParcelaCompra(compra.data, i);
-      if (!mes) continue;
-      const key = `${cartao}\0${mes}`;
-      map.set(key, arredondarDinheiro((map.get(key) ?? 0) + devido));
+    for (const parcela of detalhes) {
+      if (parcela.pendente <= 0 || !parcela.mes) continue;
+      const key = `${cartao}\0${parcela.mes}`;
+      map.set(key, arredondarDinheiro((map.get(key) ?? 0) + parcela.pendente));
     }
   }
 

@@ -157,6 +157,11 @@ export interface QuitacaoCartao {
   origem: OrigemQuitacaoCartao;
   banco?: string;
   descricao?: string;
+  /**
+   * Índice da parcela quitada (0 = a mais antiga).
+   * Ausente: o valor abate as parcelas mais antigas ainda em aberto.
+   */
+  parcelaIndice?: number;
 }
 
 export interface BancoModel {

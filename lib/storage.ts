@@ -256,6 +256,12 @@ function normalizeQuitacoesCartao(items: unknown[]): QuitacaoCartao[] {
       origem,
       banco: item.banco,
       descricao: item.descricao,
+      parcelaIndice:
+        typeof item.parcelaIndice === 'number' &&
+        Number.isInteger(item.parcelaIndice) &&
+        item.parcelaIndice >= 0
+          ? item.parcelaIndice
+          : undefined,
     };
   });
 }

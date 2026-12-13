@@ -47,15 +47,17 @@ import {
   arredondarDinheiro,
   calcularParcelasEmAberto,
   cartoesParaExibicao,
+  detalharParcelasEmprestimo,
   isPagamentoCartao,
   listarEmprestimosCartao,
+  type EmprestimoCartao,
+  type ParcelaEmprestimoDetalhe,
   mesesComParcelas,
   nomesCartaoIguais,
   referenciaQuitacao,
   resolverCartaoPorId,
   saldoDevedorCartao,
   saldoDevedorTotal,
-  STATUS_EMPRESTIMO_LABEL,
   totalEmprestadoCartao,
   totalEmprestadoGeral,
   totalQuitadoCartao,
@@ -1120,6 +1122,148 @@ function DateField({ label, value, onChange }: { label: string; value: string; o
 const inputCls =
   'w-full min-h-[44px] bg-[#2c2118] border border-amber-700/60 rounded-xl px-3 py-2.5 text-base sm:text-sm text-white focus:outline-none focus:border-amber-500';
 
+function PopupEmprestimoCompra({
+  emprestimo,
+  parcelas,
+  dataPagamento,
+  origem,
+  banco,
+  bancos,
+  onDataPagamento,
+  onOrigem,
+  onBanco,
+  onQuitar,
+  onFechar,
+}: {
+  emprestimo: EmprestimoCartao;
+  parcelas: ParcelaEmprestimoDetalhe[];
+  dataPagamento: string;
+  origem: OrigemQuitacaoCartao;
+  banco: string;
+  bancos: BancoModel[];
+  onDataPagamento: (data: string) => void;
+  onOrigem: (origem: OrigemQuitacaoCartao) => void;
+  onBanco: (banco: string) => void;
+  onQuitar: (indice: number) => void;
+  onFechar: () => void;
+}) {
+  const fecharRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    fecharRef.current?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onFechar();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onFechar]);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 p-4 safe-bottom"
+      onClick={onFechar}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="emprestimo-compra-titulo"
+        className="w-full max-w-lg max-h-[85vh] overflow-y-auto rounded-2xl border border-amber-600/50 bg-[#3a2c22] p-5 shadow-2xl"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <h3 id="emprestimo-compra-titulo" className="text-xl font-bold text-amber-50">
+          {emprestimo.fornecedor}
+        </h3>
+        <p className="text-amber-300 text-sm mt-1">{emprestimo.cartao}</p>
+        <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
+          <div>
+            <dt className="text-amber-400/80">Data</dt>
+            <dd className="text-amber-50 font-medium">{formatDate(emprestimo.data)}</dd>
+          </div>
+          <div>
+            <dt className="text-amber-400/80">Valor</dt>
+            <dd className="text-amber-50 font-medium">{formatCurrency(emprestimo.total)}</dd>
+          </div>
+          <div>
+            <dt className="text-amber-400/80">Parcelas</dt>
+            <dd className="text-amber-50 font-medium">{emprestimo.parcelas}</dd>
+          </div>
+          <div>
+            <dt className="text-amber-400/80">Valor pendente</dt>
+            <dd className="text-amber-50 font-medium">{formatCurrency(emprestimo.saldo)}</dd>
+          </div>
+        </dl>
+        <ul className="mt-4 space-y-2">
+          {parcelas.map((parcela) => (
+            <li
+              key={parcela.indice}
+              className="rounded-xl border border-amber-700/40 bg-amber-950/40 px-3 py-2"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-amber-50 font-medium">
+                    {parcela.mes ? formatMesAno(parcela.mes) : `Parcela ${parcela.indice + 1}`}
+                  </p>
+                  <p className="text-sm text-amber-200/80">
+                    Parcela {formatCurrency(parcela.valor)}
+                    {parcela.pendente > 0
+                      ? ` · pendente ${formatCurrency(parcela.pendente)}`
+                      : ' · paga'}
+                  </p>
+                </div>
+                {parcela.pendente > 0 ? (
+                  <Btn variant="secondary" onClick={() => onQuitar(parcela.indice)}>
+                    Quitar
+                  </Btn>
+                ) : (
+                  <Selo tone="ok">Paga</Selo>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+        <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <DateField label="Data do pagamento" value={dataPagamento} onChange={onDataPagamento} />
+          <Field label="Pagar de">
+            <select
+              className={inputCls}
+              value={origem}
+              onChange={(e) => onOrigem(e.target.value as OrigemQuitacaoCartao)}
+            >
+              <option value="banco">Banco</option>
+              <option value="caixa">Caixa</option>
+            </select>
+          </Field>
+          {origem === 'banco' && (
+            <Field label="Banco">
+              <select
+                className={inputCls}
+                value={banco || bancos[0]?.nome || ''}
+                onChange={(e) => onBanco(e.target.value)}
+              >
+                {bancos.map((b) => (
+                  <option key={b.id} value={b.nome}>
+                    {b.nome}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
+        </div>
+        <div className="mt-5 flex justify-end">
+          <button
+            ref={fecharRef}
+            type="button"
+            onClick={onFechar}
+            className="touch-target inline-flex items-center justify-center px-4 py-2.5 rounded-xl text-sm font-medium transition-colors bg-amber-900/60 hover:bg-amber-800 text-amber-100 border border-amber-700"
+          >
+            Fechar
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? '';
 const chocolateBgStyle: React.CSSProperties = {
   backgroundImage: `linear-gradient(rgba(44, 33, 24, 0.55), rgba(44, 33, 24, 0.65)), url('${basePath}/chocolate-bg.jpeg')`,
@@ -1162,6 +1306,7 @@ export default function ChocoGest() {
   const [novoCartao, setNovoCartao] = useState({ nome: '', limite: 0 });
   const [cotacaoDolar, setCotacaoDolar] = useState(0);
   const [novaQuitacao, setNovaQuitacao] = useState({ ...QUITACAO_FORM_INICIAL });
+  const [emprestimoAbertoId, setEmprestimoAbertoId] = useState<number | null>(null);
   const [novoPatrimonio, setNovoPatrimonio] = useState({
     nome: '',
     categoria: 'Equipamento',
@@ -1244,6 +1389,19 @@ export default function ChocoGest() {
     () => listarEmprestimosCartao(data.compras, data.quitacoesCartao, data.cartoes),
     [data.compras, data.quitacoesCartao, data.cartoes]
   );
+  const emprestimoAberto = emprestimosCartao.find((e) => e.compraId === emprestimoAbertoId) ?? null;
+  const parcelasEmprestimoAberto = useMemo(() => {
+    if (emprestimoAbertoId == null) return [];
+    const compra = data.compras.find((c) => c.id === emprestimoAbertoId);
+    if (!compra) return [];
+    return detalharParcelasEmprestimo(
+      compra.data,
+      compra.total,
+      compra.parcelas,
+      data.quitacoesCartao,
+      compra.id
+    );
+  }, [emprestimoAbertoId, data.compras, data.quitacoesCartao]);
   const parcelasMensais = useMemo(
     () => calcularParcelasEmAberto(data.compras, data.quitacoesCartao, data.cartoes),
     [data.compras, data.quitacoesCartao, data.cartoes]
@@ -2436,6 +2594,66 @@ export default function ChocoGest() {
       banco: bancoNome ?? '',
     });
     alert('Quitação registrada. O valor saiu do ' + (quitacao.origem === 'caixa' ? 'Caixa' : 'Banco') + '.');
+  };
+
+  const quitarParcelaEmprestimo = (indice: number) => {
+    if (emprestimoAbertoId == null) return;
+    const compra = data.compras.find((c) => c.id === emprestimoAbertoId);
+    const emprestimo = emprestimosCartao.find((e) => e.compraId === emprestimoAbertoId);
+    if (!compra || !emprestimo) return alert('Compra não encontrada.');
+    const parcela = detalharParcelasEmprestimo(
+      compra.data,
+      compra.total,
+      compra.parcelas,
+      data.quitacoesCartao,
+      compra.id
+    )[indice];
+    if (!parcela || parcela.pendente <= 0) {
+      return alert('Esta parcela já está quitada.');
+    }
+    if (novaQuitacao.origem === 'banco' && data.bancos.length === 0) {
+      return alert('Cadastre um banco na aba Banco ou quite pelo Caixa.');
+    }
+    const bancoNome =
+      novaQuitacao.origem === 'banco'
+        ? novaQuitacao.banco.trim() || data.bancos[0]?.nome || ''
+        : undefined;
+    if (novaQuitacao.origem === 'banco' && !bancoNome) {
+      return alert('Selecione o banco da quitação.');
+    }
+    const mes = parcela.mes ? formatMesAno(parcela.mes) : '';
+    const origem = novaQuitacao.origem;
+    const dataPagamento = normalizeDateISO(novaQuitacao.data);
+
+    update((prev) => {
+      const atual = prev.compras.find((c) => c.id === emprestimoAbertoId);
+      if (!atual) return prev;
+      const ainda = detalharParcelasEmprestimo(
+        atual.data,
+        atual.total,
+        atual.parcelas,
+        prev.quitacoesCartao,
+        atual.id
+      )[indice];
+      if (!ainda || ainda.pendente <= 0) return prev;
+      const quitacao: QuitacaoCartao = {
+        id: nextId(prev.quitacoesCartao),
+        data: dataPagamento,
+        cartao: emprestimo.cartao,
+        compraId: atual.id,
+        valor: ainda.pendente,
+        origem,
+        banco: bancoNome,
+        parcelaIndice: indice,
+        descricao: `Parcela ${indice + 1}/${emprestimo.parcelas}${mes ? ` (${mes})` : ''} — ${emprestimo.fornecedor}`,
+      };
+      const state = aplicarEfeitosQuitacao(prev, quitacao);
+      return {
+        ...state,
+        quitacoesCartao: [...state.quitacoesCartao, quitacao],
+      };
+    });
+    alert('Quitação registrada. O valor saiu do ' + (origem === 'caixa' ? 'Caixa' : 'Banco') + '.');
   };
 
   const removerQuitacao = (id: number) => {
@@ -5754,55 +5972,56 @@ export default function ChocoGest() {
                 <Btn className="mt-4" onClick={registrarQuitacao}>Registrar quitação</Btn>
               </Card>
               <Card className="mb-6">
-                <h4 className="text-amber-200 font-medium mb-4">Empréstimos (compras no cartão)</h4>
+                <h4 className="text-amber-200 font-medium mb-1">Empréstimos (compras no cartão)</h4>
+                <p className="text-amber-400/70 text-xs mb-4">
+                  Cada compra aparece com a data, o valor total e a situação: quitada ou com valor parcial devido. Clique para ver as parcelas.
+                </p>
                 <div className="table-scroll">
-                  <table className="w-full text-sm min-w-[800px]">
+                  <table className="w-full text-sm">
                     <thead>
                       <tr className="text-amber-300 border-b border-amber-700">
                         <th className="text-left py-2">Data</th>
                         <th className="text-left py-2">Fornecedor</th>
                         <th className="text-left py-2">Cartão</th>
-                        <th className="text-right py-2">Parcelas</th>
-                        <th className="text-right py-2">Pagas</th>
                         <th className="text-right py-2">Total</th>
-                        <th className="text-right py-2">Quitado</th>
-                        <th className="text-right py-2">Saldo</th>
-                        <th className="text-left py-2">Status</th>
-                        <th className="py-2"></th>
+                        <th className="text-left py-2">Situação</th>
                       </tr>
                     </thead>
                     <tbody>
                       {emprestimosCartao.map((e) => (
-                        <tr key={e.compraId} className="border-b border-amber-800/30">
+                        <tr
+                          key={e.compraId}
+                          role="button"
+                          tabIndex={0}
+                          aria-label={`Abrir compra de ${e.fornecedor} em ${formatDate(e.data)}, total ${formatCurrency(e.total)}, ${
+                            e.status === 'quitado'
+                              ? 'quitada'
+                              : e.status === 'parcial'
+                                ? `parcial devido ${formatCurrency(e.saldo)}`
+                                : 'em aberto'
+                          }`}
+                          className="border-b border-amber-800/30 cursor-pointer hover:bg-amber-900/30"
+                          onClick={() => setEmprestimoAbertoId(e.compraId)}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter' || event.key === ' ') {
+                              event.preventDefault();
+                              setEmprestimoAbertoId(e.compraId);
+                            }
+                          }}
+                        >
                           <td className="py-2">{formatDate(e.data)}</td>
                           <td className="py-2">{e.fornecedor}</td>
                           <td className="py-2">{e.cartao}</td>
-                          <td className="py-2 text-right">
-                            {e.parcelas}x
-                            {e.mesInicial && e.mesFinal ? (
-                              <span className="block text-xs text-amber-400/70">
-                                {formatMesAno(e.mesInicial)}
-                                {e.mesInicial !== e.mesFinal ? ` → ${formatMesAno(e.mesFinal)}` : ''}
-                              </span>
-                            ) : null}
-                          </td>
-                          <td className="py-2 text-right">
-                            {e.parcelasPagas} de {e.parcelas}
-                          </td>
-                          <td className="py-2 text-right">{formatCurrency(e.total)}</td>
-                          <td className="py-2 text-right">{formatCurrency(e.pago)}</td>
-                          <td className="py-2 text-right font-medium">{formatCurrency(e.saldo)}</td>
+                          <td className="py-2 text-right font-medium">{formatCurrency(e.total)}</td>
                           <td className="py-2">
-                            {STATUS_EMPRESTIMO_LABEL[e.status]}
-                          </td>
-                          <td className="py-2 text-right">
-                            {e.status !== 'quitado' && (
-                              <Btn
-                                variant="secondary"
-                                onClick={() => selecionarEmprestimoQuitacao(e.compraId, e.saldo, e.valorParcela)}
-                              >
-                                Quitar
-                              </Btn>
+                            {e.status === 'quitado' ? (
+                              <Selo tone="ok">Quitada</Selo>
+                            ) : e.status === 'parcial' ? (
+                              <span className="text-amber-100">
+                                Parcial {formatCurrency(e.saldo)}
+                              </span>
+                            ) : (
+                              <span className="text-amber-400/80">Em aberto</span>
                             )}
                           </td>
                         </tr>
@@ -5816,6 +6035,23 @@ export default function ChocoGest() {
                   </p>
                 )}
               </Card>
+              {emprestimoAberto && (
+                <PopupEmprestimoCompra
+                  emprestimo={emprestimoAberto}
+                  parcelas={parcelasEmprestimoAberto}
+                  dataPagamento={novaQuitacao.data}
+                  origem={novaQuitacao.origem}
+                  banco={novaQuitacao.banco}
+                  bancos={data.bancos}
+                  onDataPagamento={(dataPagamento) =>
+                    setNovaQuitacao((p) => ({ ...p, data: dataPagamento }))
+                  }
+                  onOrigem={(origem) => setNovaQuitacao((p) => ({ ...p, origem }))}
+                  onBanco={(banco) => setNovaQuitacao((p) => ({ ...p, banco }))}
+                  onQuitar={quitarParcelaEmprestimo}
+                  onFechar={() => setEmprestimoAbertoId(null)}
+                />
+              )}
               <Card className="mb-6">
                 <h4 className="text-amber-200 font-medium mb-4">Histórico de quitações</h4>
                 <div className="table-scroll">

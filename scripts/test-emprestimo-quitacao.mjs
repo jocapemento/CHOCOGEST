@@ -1,5 +1,9 @@
 /** Compra no cartão é empréstimo; pagamento é quitação. */
-import { listarEmprestimosCartao } from '../lib/cartoes.ts';
+import {
+  calcularParcelasEmAberto,
+  detalharParcelasEmprestimo,
+  listarEmprestimosCartao,
+} from '../lib/cartoes.ts';
 
 function arredondarDinheiro(valor) {
   return Math.round((Number(valor) || 0) * 100) / 100;
@@ -126,6 +130,48 @@ assert(
   listarEmprestimosCartao([compraCentavos], quitacaoCentavos(100), cartoes)[0].parcelasPagas === 3,
   '100 de 100 em 3x quita 3 parcelas'
 );
+
+const quitacaoParcela3 = [
+  {
+    id: 3,
+    data: '2026-03-01',
+    cartao: 'Ourocard',
+    compraId: 10,
+    valor: 1000,
+    origem: 'banco',
+    parcelaIndice: 2,
+  },
+];
+const detalheEspecifico = detalharParcelasEmprestimo('2026-01-15', 6000, 6, quitacaoParcela3, 10);
+assert(detalheEspecifico[0].pendente === 1000, 'quitar a 3ª deixa a 1ª em aberto');
+assert(detalheEspecifico[1].pendente === 1000, 'quitar a 3ª deixa a 2ª em aberto');
+assert(detalheEspecifico[2].pendente === 0, 'quitar a 3ª cobre só a 3ª');
+assert(detalheEspecifico[2].mes === '2026-03', '3ª parcela vence em março');
+assert(
+  listarEmprestimosCartao([compra], quitacaoParcela3, cartoes)[0].parcelasPagas === 1,
+  'uma parcela específica conta como paga'
+);
+assert(
+  listarEmprestimosCartao([compra], quitacaoParcela3, cartoes)[0].saldo === 5000,
+  'saldo desconta só a parcela quitada'
+);
+const abertas = calcularParcelasEmAberto([compra], quitacaoParcela3, cartoes);
+assert(
+  abertas.find((p) => p.mes === '2026-01')?.valor === 1000,
+  'janeiro continua em aberto'
+);
+assert(!abertas.some((p) => p.mes === '2026-03'), 'março sai das parcelas em aberto');
+
+const parcialNaParcela = detalharParcelasEmprestimo(
+  '2026-01-15',
+  100,
+  3,
+  [{ id: 4, data: '2026-02-01', cartao: 'Ourocard', compraId: 12, valor: 10, origem: 'caixa', parcelaIndice: 0 }],
+  12
+);
+assert(parcialNaParcela[0].valor === 33.33, '1ª parcela de 100 em 3x');
+assert(parcialNaParcela[0].pendente === 23.33, 'quitação parcial deixa o resto daquela parcela');
+assert(Math.round(parcialNaParcela[2].valor * 100) === 3334, 'última parcela fica com o centavo');
 
 if (fails.length) {
   console.error('FALHOU:\n' + fails.map((f) => `  - ${f}`).join('\n'));
