@@ -5763,6 +5763,7 @@ export default function ChocoGest() {
                         <th className="text-left py-2">Fornecedor</th>
                         <th className="text-left py-2">Cartão</th>
                         <th className="text-right py-2">Parcelas</th>
+                        <th className="text-right py-2">Pagas</th>
                         <th className="text-right py-2">Total</th>
                         <th className="text-right py-2">Quitado</th>
                         <th className="text-right py-2">Saldo</th>
@@ -5784,6 +5785,9 @@ export default function ChocoGest() {
                                 {e.mesInicial !== e.mesFinal ? ` → ${formatMesAno(e.mesFinal)}` : ''}
                               </span>
                             ) : null}
+                          </td>
+                          <td className="py-2 text-right">
+                            {e.parcelasPagas} de {e.parcelas}
                           </td>
                           <td className="py-2 text-right">{formatCurrency(e.total)}</td>
                           <td className="py-2 text-right">{formatCurrency(e.pago)}</td>

@@ -1,4 +1,5 @@
 /** Compra no cartão é empréstimo; pagamento é quitação. */
+import { listarEmprestimosCartao } from '../lib/cartoes.ts';
 
 function arredondarDinheiro(valor) {
   return Math.round((Number(valor) || 0) * 100) / 100;
@@ -66,6 +67,65 @@ assert(devidos.filter((v) => v > 0).length === 5, 'restam 5 parcelas');
 const devidosParcial = parcelasEmAberto(6000, 6, 1500);
 assert(devidosParcial[0] === 0, '1ª quitada');
 assert(devidosParcial[1] === 500, '2ª parcialmente quitada');
+
+const compra = {
+  id: 10,
+  data: '2026-01-15',
+  fornecedor: 'Cacau',
+  formaPagamento: 'Cartão',
+  cartao: 'Ourocard',
+  parcelas: 6,
+  total: 6000,
+  itens: [],
+};
+const cartoes = [{ id: 1, nome: 'Ourocard' }];
+
+function emprestimoComPago(pago) {
+  const quitacoes =
+    pago > 0
+      ? [
+          {
+            id: 1,
+            data: '2026-02-01',
+            cartao: 'Ourocard',
+            compraId: 10,
+            valor: pago,
+            origem: 'banco',
+          },
+        ]
+      : [];
+  return listarEmprestimosCartao([compra], quitacoes, cartoes)[0];
+}
+
+assert(emprestimoComPago(0).parcelasPagas === 0, 'sem pagamento: 0 parcelas pagas');
+assert(emprestimoComPago(1000).parcelasPagas === 1, 'uma parcela integral');
+assert(emprestimoComPago(1500).parcelasPagas === 1, 'parcela parcial não conta como paga');
+assert(emprestimoComPago(2000).parcelasPagas === 2, 'duas parcelas integrais');
+assert(emprestimoComPago(6000).parcelasPagas === 6, 'todas as parcelas pagas');
+
+const compraCentavos = { ...compra, id: 12, total: 100, parcelas: 3 };
+const quitacaoCentavos = (valor) => [
+  {
+    id: 2,
+    data: '2026-02-01',
+    cartao: 'Ourocard',
+    compraId: 12,
+    valor,
+    origem: 'banco',
+  },
+];
+assert(
+  listarEmprestimosCartao([compraCentavos], quitacaoCentavos(33.33), cartoes)[0].parcelasPagas === 1,
+  '33,33 de 100 em 3x quita 1 parcela'
+);
+assert(
+  listarEmprestimosCartao([compraCentavos], quitacaoCentavos(66.66), cartoes)[0].parcelasPagas === 2,
+  '66,66 de 100 em 3x quita 2 parcelas'
+);
+assert(
+  listarEmprestimosCartao([compraCentavos], quitacaoCentavos(100), cartoes)[0].parcelasPagas === 3,
+  '100 de 100 em 3x quita 3 parcelas'
+);
 
 if (fails.length) {
   console.error('FALHOU:\n' + fails.map((f) => `  - ${f}`).join('\n'));

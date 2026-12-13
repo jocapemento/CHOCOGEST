@@ -21,7 +21,10 @@ console.log('6/22 Compra parcelada no cartão...');
 execSync('node scripts/test-cartao-parcelas.mjs', { stdio: 'inherit' });
 
 console.log('7/22 Empréstimo e quitação...');
-execSync('node scripts/test-emprestimo-quitacao.mjs', { stdio: 'inherit' });
+execSync(
+  'node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/register-ts-ext.mjs scripts/test-emprestimo-quitacao.mjs',
+  { stdio: 'inherit' }
+);
 
 console.log('8/22 Desconto em vendas...');
 execSync('node scripts/test-venda-desconto.mjs', { stdio: 'inherit' });

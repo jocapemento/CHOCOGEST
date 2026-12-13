@@ -227,6 +227,8 @@ export interface EmprestimoCartao {
   fornecedor: string;
   cartao: string;
   parcelas: number;
+  /** Parcelas integralmente cobertas. O pagamento abate as mais antigas primeiro. */
+  parcelasPagas: number;
   valorParcela: number;
   total: number;
   pago: number;
@@ -241,6 +243,18 @@ export function statusEmprestimo(total: number, pago: number): StatusEmprestimoC
   if (saldo <= 0) return 'quitado';
   if (pago > 0) return 'parcial';
   return 'em_aberto';
+}
+
+/** Conta parcelas quitadas por inteiro. Uma parcela só entra quando o valor dela foi coberto. */
+export function contarParcelasPagas(valoresParcela: number[], pago: number): number {
+  let restantePago = arredondarDinheiro(pago);
+  let pagas = 0;
+  for (const original of valoresParcela) {
+    const aplicado = Math.min(restantePago, original);
+    restantePago = arredondarDinheiro(restantePago - aplicado);
+    if (arredondarDinheiro(original - aplicado) <= 0) pagas += 1;
+  }
+  return pagas;
 }
 
 export function listarEmprestimosCartao(
@@ -267,6 +281,7 @@ export function listarEmprestimosCartao(
       fornecedor: compra.fornecedor,
       cartao,
       parcelas,
+      parcelasPagas: contarParcelasPagas(valoresParcela, pago),
       valorParcela: valoresParcela[0] ?? 0,
       total,
       pago,
