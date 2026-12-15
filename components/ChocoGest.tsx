@@ -1462,6 +1462,44 @@ function TabelaCompras({
   );
 }
 
+function PopupHistoricoCompras({
+  compras,
+  destaqueId,
+  onEditar,
+  onExcluir,
+  onConfirmar,
+  onFechar,
+}: {
+  compras: Compra[];
+  destaqueId: number | null;
+  onEditar: (compra: Compra) => void;
+  onExcluir: (id: number) => void;
+  onConfirmar: (id: number) => void;
+  onFechar: () => void;
+}) {
+  return (
+    <PopupPainel
+      tituloId="historico-compras-titulo"
+      titulo="Histórico de compras recebidas"
+      descricao="Recebimento confirmado. Os itens já entraram no estoque ou no patrimônio."
+      onFechar={onFechar}
+    >
+      {compras.length > 0 ? (
+        <TabelaCompras
+          compras={compras}
+          destaqueId={destaqueId}
+          confirmar={false}
+          onEditar={onEditar}
+          onExcluir={onExcluir}
+          onConfirmar={onConfirmar}
+        />
+      ) : (
+        <p className="text-amber-400/60 py-2">Nenhuma compra recebida.</p>
+      )}
+    </PopupPainel>
+  );
+}
+
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block min-w-0">
@@ -1654,6 +1692,8 @@ export default function ChocoGest() {
   const [vendaEditandoId, setVendaEditandoId] = useState<number | null>(null);
   const [painelVendas, setPainelVendas] = useState<null | 'historico' | 'produtos' | 'clientes'>(null);
   const fecharPainelVendas = useCallback(() => setPainelVendas(null), []);
+  const [historicoComprasAberto, setHistoricoComprasAberto] = useState(false);
+  const fecharHistoricoCompras = useCallback(() => setHistoricoComprasAberto(false), []);
   const [clienteFoco, setClienteFoco] = useState(false);
   const clienteCampoRef = useRef<HTMLDivElement>(null);
   const [itemVenda, setItemVenda] = useState({
@@ -3510,6 +3550,7 @@ export default function ChocoGest() {
               type="button"
               onClick={() => {
                 setPainelVendas(null);
+                setHistoricoComprasAberto(false);
                 setActiveTab(tab.id);
               }}
               className={`touch-target shrink-0 px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
@@ -3533,6 +3574,7 @@ export default function ChocoGest() {
                 type="button"
                 onClick={() => {
                   setPainelVendas(null);
+                  setHistoricoComprasAberto(false);
                   setActiveTab(tab.id);
                 }}
                 className={`touch-target w-full text-left px-4 py-3 rounded-xl text-sm transition-all ${
@@ -4595,7 +4637,18 @@ export default function ChocoGest() {
           {/* COMPRAS */}
           {activeTab === 'compras' && (
             <div>
-              <SectionTitle action={<Btn variant="secondary" onClick={() => gerarPdfCompras(data)}>📄 PDF</Btn>}>Compras</SectionTitle>
+              <SectionTitle
+                action={
+                  <>
+                    <Btn variant="secondary" onClick={() => setHistoricoComprasAberto(true)}>
+                      Histórico
+                    </Btn>
+                    <Btn variant="secondary" onClick={() => gerarPdfCompras(data)}>📄 PDF</Btn>
+                  </>
+                }
+              >
+                Compras
+              </SectionTitle>
               <Card className="mb-6">
                 {compraEditandoId !== null && (
                   <p className="text-amber-300 text-sm mb-4">
@@ -4755,24 +4808,19 @@ export default function ChocoGest() {
                   <p className="text-amber-400/60 py-2">Nenhuma compra aguardando recebimento.</p>
                 )}
               </Card>
-              <Card>
-                <h4 className="text-amber-200 font-medium mb-1">Histórico de compras recebidas</h4>
-                <p className="text-amber-400/70 text-xs mb-4">
-                  Recebimento confirmado. Os itens já entraram no estoque ou no patrimônio.
-                </p>
-                {comprasRecebidas.length > 0 ? (
-                  <TabelaCompras
-                    compras={comprasRecebidas}
-                    destaqueId={compraEditandoId}
-                    confirmar={false}
-                    onEditar={editarCompra}
-                    onExcluir={removerCompra}
-                    onConfirmar={confirmarRecebimentoCompra}
-                  />
-                ) : (
-                  <p className="text-amber-400/60 py-2">Nenhuma compra recebida.</p>
-                )}
-              </Card>
+              {historicoComprasAberto && (
+                <PopupHistoricoCompras
+                  compras={comprasRecebidas}
+                  destaqueId={compraEditandoId}
+                  onEditar={(compra) => {
+                    setHistoricoComprasAberto(false);
+                    editarCompra(compra);
+                  }}
+                  onExcluir={removerCompra}
+                  onConfirmar={confirmarRecebimentoCompra}
+                  onFechar={fecharHistoricoCompras}
+                />
+              )}
             </div>
           )}
 
