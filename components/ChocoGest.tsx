@@ -143,6 +143,8 @@ import {
   produtosReservadosPendentes,
   rankingMelhoresClientes,
   rankingProdutosMaisVendidos,
+  type ResumoClienteVenda,
+  type ResumoProdutoVendido,
   sugestoesCliente,
   resumoAEntregar,
   resumoAReceber,
@@ -994,6 +996,364 @@ function CelulasEntregaPago({ venda }: { venda: Venda }) {
   );
 }
 
+function PopupPainel({
+  tituloId,
+  titulo,
+  descricao,
+  onFechar,
+  children,
+}: {
+  tituloId: string;
+  titulo: string;
+  descricao: string;
+  onFechar: () => void;
+  children: React.ReactNode;
+}) {
+  const fecharRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    fecharRef.current?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onFechar();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onFechar]);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 p-4 safe-bottom"
+      onClick={onFechar}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={tituloId}
+        className="flex w-full max-w-6xl max-h-[90vh] flex-col overflow-hidden rounded-2xl border border-amber-600/50 bg-[#3a2c22] p-5 shadow-2xl"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="flex shrink-0 items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h3 id={tituloId} className="text-xl font-bold text-amber-50">
+              {titulo}
+            </h3>
+            <p className="text-amber-400/70 text-xs mt-1">{descricao}</p>
+          </div>
+          <button
+            ref={fecharRef}
+            type="button"
+            onClick={onFechar}
+            className="touch-target inline-flex shrink-0 items-center justify-center px-4 py-2.5 rounded-xl text-sm font-medium transition-colors bg-amber-900/60 hover:bg-amber-800 active:bg-amber-950 text-amber-100 border border-amber-700"
+          >
+            Fechar
+          </button>
+        </div>
+        <div className="mt-4 min-h-0 overflow-y-auto">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+function PopupHistoricoVendas({
+  vendas,
+  destaqueId,
+  onEditar,
+  onExcluir,
+  onReceber,
+  onConfirmarEntrega,
+  onFechar,
+}: {
+  vendas: Venda[];
+  destaqueId: number | null;
+  onEditar: (venda: Venda) => void;
+  onExcluir: (id: number) => void;
+  onReceber: (id: number) => void;
+  onConfirmarEntrega: (id: number) => void;
+  onFechar: () => void;
+}) {
+  return (
+    <PopupPainel
+      tituloId="historico-vendas-titulo"
+      titulo="Histórico de vendas concluídas"
+      descricao="Vendas com entrega confirmada e pagamento recebido. O estoque já foi baixado na entrega."
+      onFechar={onFechar}
+    >
+          <div className="quadro-fit">
+            <div className="quadro-fit-corpo">
+              <table className="w-full text-sm">
+                <colgroup>
+                  <col style={{ width: '12%' }} />
+                  <col style={{ width: '12%' }} />
+                  <col style={{ width: '11%' }} />
+                  <col style={{ width: '9%' }} />
+                  <col style={{ width: '12%' }} />
+                  <col style={{ width: '9%' }} />
+                  <col style={{ width: '8%' }} />
+                  <col style={{ width: '14%' }} />
+                  <col style={{ width: '13%' }} />
+                </colgroup>
+                <thead>
+                  <tr className="text-amber-300 border-b border-amber-700">
+                    <th className="text-left py-2">Data</th>
+                    <th className="text-left py-2">Cliente</th>
+                    <th className="text-left py-2">Itens</th>
+                    <th className="text-left py-2">Status</th>
+                    <th className="text-left py-2">Pagamento</th>
+                    <th className="text-left py-2">Entrega</th>
+                    <th className="text-left py-2">Pago</th>
+                    <th className="text-right py-2">Total</th>
+                    <th className="text-right py-2">Ações</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {vendas.map((v) => (
+                    <tr
+                      key={v.id}
+                      className={`border-b border-amber-800/30 ${destaqueId === v.id ? 'bg-amber-900/30' : ''}`}
+                    >
+                      <td className="py-2 quadro-titulo" data-label="Data">{formatDate(v.data)}</td>
+                      <td className="py-2" data-label="Cliente">{v.cliente}</td>
+                      <td className="py-2 text-amber-200/90 quadro-texto" data-label="Itens">
+                        {v.itens.length > 0 ? (
+                          <div className="space-y-1">
+                            {v.itens.map((i) => (
+                              <div key={i.id}>
+                                {i.nome} — {formatQuantidadeUnidade(i.quantidade, i.unidade)}
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                      <td className="py-2" data-label="Status">
+                        <span className="inline-block px-2 py-0.5 rounded text-xs font-medium bg-emerald-900/50 text-emerald-200">
+                          {STATUS_VENDA_LABEL.concluida}
+                        </span>
+                      </td>
+                      <td className="py-2" data-label="Pagamento">{v.formaPagamento}</td>
+                      <CelulasEntregaPago venda={v} />
+                      <td className="py-2 text-right tabular-nums" data-label="Total">
+                        {formatCurrency(v.total)}
+                        {vendaTemDesconto(v) && (
+                          <div className="text-xs text-amber-400/70">
+                            desc. {formatarDescontoVenda(v)}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-2 text-right quadro-acoes" data-label="Ações">
+                        <div className="flex flex-wrap justify-end gap-1">
+                          {entregaAguardandoConfirmacao(v) && (
+                            <Btn variant="primary" className="!px-2.5 !py-1.5 text-xs whitespace-normal leading-tight" onClick={() => onConfirmarEntrega(v.id)}>
+                              Confirmar entrega
+                            </Btn>
+                          )}
+                          {!isVendaPaga(v) && (
+                            <Btn variant="primary" className="!px-2.5 !py-1.5 text-xs whitespace-normal leading-tight" onClick={() => onReceber(v.id)}>
+                              Receber
+                            </Btn>
+                          )}
+                          <Btn variant="secondary" className="!px-2.5 !py-1.5 text-xs whitespace-normal leading-tight" onClick={() => onEditar(v)}>
+                            Editar
+                          </Btn>
+                          <Btn variant="danger" className="!px-2.5 !py-1.5 text-xs whitespace-normal leading-tight" onClick={() => onExcluir(v.id)}>
+                            Excluir
+                          </Btn>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+          {vendas.length === 0 && (
+            <p className="text-amber-400/60 py-4">Nenhuma venda concluída ainda.</p>
+          )}
+    </PopupPainel>
+  );
+}
+
+function PopupProdutosMaisVendidos({
+  produtos,
+  onFechar,
+}: {
+  produtos: ResumoProdutoVendido[];
+  onFechar: () => void;
+}) {
+  return (
+    <PopupPainel
+      tituloId="produtos-mais-vendidos-titulo"
+      titulo="Produtos mais vendidos"
+      descricao="Ranking por quantidade vendida nas vendas concluídas (valor já considera desconto). Pedidos pendentes aparecem como contagem extra."
+      onFechar={onFechar}
+    >
+      {produtos.length > 0 ? (
+        <div className="quadro-fit">
+          <div className="quadro-fit-corpo">
+            <table className="w-full text-sm">
+              <colgroup>
+                <col style={{ width: '6%' }} />
+                <col style={{ width: '24%' }} />
+                <col style={{ width: '14%' }} />
+                <col style={{ width: '14%' }} />
+                <col style={{ width: '12%' }} />
+                <col style={{ width: '14%' }} />
+                <col style={{ width: '16%' }} />
+              </colgroup>
+              <thead>
+                <tr className="text-amber-300 border-b border-amber-700">
+                  <th className="text-left py-2">#</th>
+                  <th className="text-left py-2">Produto</th>
+                  <th className="text-left py-2">Última venda</th>
+                  <th className="text-right py-2">Vendas</th>
+                  <th className="text-right py-2">Clientes</th>
+                  <th className="text-right py-2">Qtd vendida</th>
+                  <th className="text-right py-2">Valor total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {produtos.map((p, idx) => (
+                  <tr key={p.nome} className="border-b border-amber-800/30">
+                    <td className="py-2 text-amber-400/80" data-label="#">{idx + 1}</td>
+                    <td className="py-2 font-medium quadro-titulo" data-label="Produto">{p.nome}</td>
+                    <td className="py-2 text-amber-200" data-label="Última venda">
+                      {p.ultimaVenda ? formatDate(p.ultimaVenda) : '—'}
+                    </td>
+                    <td className="py-2 text-right" data-label="Vendas">
+                      {p.vendasConcluidas}
+                      {p.vendasEmProcessamento > 0 && (
+                        <span className="block text-xs text-amber-400/70">
+                          +{p.vendasEmProcessamento} pendente{p.vendasEmProcessamento > 1 ? 's' : ''}
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-2 text-right" data-label="Clientes">{p.clientes}</td>
+                    <td className="py-2 text-right tabular-nums" data-label="Qtd vendida">
+                      {formatQuantidadeUnidade(p.quantidadeTotal, p.unidade)}
+                    </td>
+                    <td className="py-2 text-right font-semibold text-amber-100 tabular-nums" data-label="Valor total">
+                      {p.vendasConcluidas > 0 ? formatCurrency(p.valorTotal) : '—'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr className="font-bold text-amber-100 border-t border-amber-700">
+                  <td colSpan={6} className="py-3 text-right quadro-titulo" data-label="Total">
+                    Total vendas concluídas
+                  </td>
+                  <td className="py-3 text-right tabular-nums" data-label="Valor">
+                    {formatCurrency(sumBy(produtos, (p) => p.valorTotal))}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      ) : (
+        <p className="text-amber-400/60 py-2">Nenhuma venda ainda para montar o ranking de produtos.</p>
+      )}
+    </PopupPainel>
+  );
+}
+
+function PopupMelhoresClientes({
+  clientes,
+  totalConcluidas,
+  onFechar,
+}: {
+  clientes: ResumoClienteVenda[];
+  totalConcluidas: number;
+  onFechar: () => void;
+}) {
+  return (
+    <PopupPainel
+      tituloId="melhores-clientes-titulo"
+      titulo="Melhores clientes"
+      descricao="Ranking por valor total de vendas concluídas (quantidade e produtos comprados). Pedidos pendentes aparecem como contagem extra. A última compra é a data mais recente do cliente."
+      onFechar={onFechar}
+    >
+      {clientes.length > 0 ? (
+        <div className="quadro-fit">
+          <div className="quadro-fit-corpo">
+            <table className="w-full text-sm">
+              <colgroup>
+                <col style={{ width: '6%' }} />
+                <col style={{ width: '24%' }} />
+                <col style={{ width: '16%' }} />
+                <col style={{ width: '14%' }} />
+                <col style={{ width: '16%' }} />
+                <col style={{ width: '24%' }} />
+              </colgroup>
+              <thead>
+                <tr className="text-amber-300 border-b border-amber-700">
+                  <th className="text-left py-2">#</th>
+                  <th className="text-left py-2">Cliente</th>
+                  <th className="text-left py-2">Última compra</th>
+                  <th className="text-right py-2">Vendas</th>
+                  <th className="text-right py-2">Qtd total</th>
+                  <th className="text-right py-2">Valor total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {clientes.map((c, idx) => (
+                  <React.Fragment key={c.cliente}>
+                    <tr className="border-b border-amber-800/30">
+                      <td className="py-2 text-amber-400/80" data-label="#">{idx + 1}</td>
+                      <td className="py-2 font-medium quadro-titulo" data-label="Cliente">{c.cliente}</td>
+                      <td className="py-2 text-amber-200" data-label="Última compra">
+                        {c.ultimaDataCompra ? formatDate(c.ultimaDataCompra) : '—'}
+                      </td>
+                      <td className="py-2 text-right" data-label="Vendas">
+                        {c.vendasConcluidas}
+                        {c.vendasEmProcessamento > 0 && (
+                          <span className="block text-xs text-amber-400/70">
+                            +{c.vendasEmProcessamento} pendente{c.vendasEmProcessamento > 1 ? 's' : ''}
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-2 text-right tabular-nums" data-label="Qtd total">{c.quantidadeTotal}</td>
+                      <td className="py-2 text-right font-semibold text-amber-100 tabular-nums" data-label="Valor total">
+                        {formatCurrency(c.valorTotal)}
+                      </td>
+                    </tr>
+                    <tr className="border-b border-amber-800/30">
+                      <td colSpan={6} className="py-2 text-amber-200/90 quadro-texto" data-label="Produtos comprados">
+                        <div className="space-y-1">
+                          {c.produtos.map((p) => (
+                            <div key={p.nome}>
+                              {p.nome} — {formatQuantidadeUnidade(p.quantidade, p.unidade)} ({formatCurrency(p.valorTotal)})
+                            </div>
+                          ))}
+                        </div>
+                      </td>
+                    </tr>
+                  </React.Fragment>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr className="font-bold text-amber-100 border-t border-amber-700">
+                  <td colSpan={5} className="py-3 text-right quadro-titulo" data-label="Total">
+                    Total vendas concluídas
+                  </td>
+                  <td className="py-3 text-right tabular-nums" data-label="Valor">
+                    {formatCurrency(totalConcluidas)}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      ) : (
+        <p className="text-amber-400/60 py-2">
+          Nenhuma venda concluída ainda para montar o ranking de clientes.
+        </p>
+      )}
+    </PopupPainel>
+  );
+}
+
 function TabelaCompras({
   compras,
   destaqueId,
@@ -1292,6 +1652,8 @@ export default function ChocoGest() {
   });
   const [novaVenda, setNovaVenda] = useState({ ...VENDA_FORM_INICIAL });
   const [vendaEditandoId, setVendaEditandoId] = useState<number | null>(null);
+  const [painelVendas, setPainelVendas] = useState<null | 'historico' | 'produtos' | 'clientes'>(null);
+  const fecharPainelVendas = useCallback(() => setPainelVendas(null), []);
   const [clienteFoco, setClienteFoco] = useState(false);
   const clienteCampoRef = useRef<HTMLDivElement>(null);
   const [itemVenda, setItemVenda] = useState({
@@ -3146,7 +3508,10 @@ export default function ChocoGest() {
             <button
               key={tab.id}
               type="button"
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => {
+                setPainelVendas(null);
+                setActiveTab(tab.id);
+              }}
               className={`touch-target shrink-0 px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
                 activeTab === tab.id
                   ? 'bg-amber-600 text-white shadow'
@@ -3166,7 +3531,10 @@ export default function ChocoGest() {
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => {
+                  setPainelVendas(null);
+                  setActiveTab(tab.id);
+                }}
                 className={`touch-target w-full text-left px-4 py-3 rounded-xl text-sm transition-all ${
                   activeTab === tab.id
                     ? 'bg-amber-600 text-white shadow-lg'
@@ -4411,7 +4779,24 @@ export default function ChocoGest() {
           {/* VENDAS */}
           {activeTab === 'vendas' && (
             <div>
-              <SectionTitle action={<Btn variant="secondary" onClick={() => gerarPdfVendas(data)}>📄 PDF</Btn>}>Vendas</SectionTitle>
+              <SectionTitle
+                action={
+                  <>
+                    <Btn variant="secondary" onClick={() => setPainelVendas('historico')}>
+                      Histórico
+                    </Btn>
+                    <Btn variant="secondary" onClick={() => setPainelVendas('produtos')}>
+                      Mais vendidos
+                    </Btn>
+                    <Btn variant="secondary" onClick={() => setPainelVendas('clientes')}>
+                      Clientes
+                    </Btn>
+                    <Btn variant="secondary" onClick={() => gerarPdfVendas(data)}>📄 PDF</Btn>
+                  </>
+                }
+              >
+                Vendas
+              </SectionTitle>
               <Card className="mb-6">
                 {vendaEditandoId !== null && (
                   <p className="text-amber-300 text-sm mb-4">
@@ -4927,265 +5312,36 @@ export default function ChocoGest() {
                 )}
               </Card>
 
-              <Card className="mb-6">
-                <h4 className="text-amber-200 font-medium mb-1">Histórico de vendas concluídas</h4>
-                <p className="text-amber-400/70 text-xs mb-4">
-                  Vendas com entrega confirmada e pagamento recebido. O estoque já foi baixado na entrega.
-                </p>
-                <div className="quadro-fit">
-                  <div className="quadro-fit-corpo">
-                  <table className="w-full text-sm">
-                    <colgroup>
-                      <col style={{ width: '12%' }} />
-                      <col style={{ width: '12%' }} />
-                      <col style={{ width: '11%' }} />
-                      <col style={{ width: '9%' }} />
-                      <col style={{ width: '12%' }} />
-                      <col style={{ width: '9%' }} />
-                      <col style={{ width: '8%' }} />
-                      <col style={{ width: '14%' }} />
-                      <col style={{ width: '13%' }} />
-                    </colgroup>
-                    <thead>
-                      <tr className="text-amber-300 border-b border-amber-700">
-                        <th className="text-left py-2">Data</th>
-                        <th className="text-left py-2">Cliente</th>
-                        <th className="text-left py-2">Itens</th>
-                        <th className="text-left py-2">Status</th>
-                        <th className="text-left py-2">Pagamento</th>
-                        <th className="text-left py-2">Entrega</th>
-                        <th className="text-left py-2">Pago</th>
-                        <th className="text-right py-2">Total</th>
-                        <th className="text-right py-2">Ações</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {vendasConcluidas.map((v) => (
-                        <tr
-                          key={v.id}
-                          className={`border-b border-amber-800/30 ${vendaEditandoId === v.id ? 'bg-amber-900/30' : ''}`}
-                        >
-                          <td className="py-2 quadro-titulo" data-label="Data">{formatDate(v.data)}</td>
-                          <td className="py-2" data-label="Cliente">{v.cliente}</td>
-                          <td className="py-2 text-amber-200/90 quadro-texto" data-label="Itens">
-                            {v.itens.length > 0 ? (
-                              <div className="space-y-1">
-                                {v.itens.map((i) => (
-                                  <div key={i.id}>
-                                    {i.nome} — {formatQuantidadeUnidade(i.quantidade, i.unidade)}
-                                  </div>
-                                ))}
-                              </div>
-                            ) : (
-                              '—'
-                            )}
-                          </td>
-                          <td className="py-2" data-label="Status">
-                            <span className="inline-block px-2 py-0.5 rounded text-xs font-medium bg-emerald-900/50 text-emerald-200">
-                              {STATUS_VENDA_LABEL.concluida}
-                            </span>
-                          </td>
-                          <td className="py-2" data-label="Pagamento">{v.formaPagamento}</td>
-                          <CelulasEntregaPago venda={v} />
-                          <td className="py-2 text-right tabular-nums" data-label="Total">
-                            {formatCurrency(v.total)}
-                            {vendaTemDesconto(v) && (
-                              <div className="text-xs text-amber-400/70">
-                                desc. {formatarDescontoVenda(v)}
-                              </div>
-                            )}
-                          </td>
-                          <td className="py-2 text-right quadro-acoes" data-label="Ações">
-                            <div className="flex flex-wrap justify-end gap-1">
-                              {entregaAguardandoConfirmacao(v) && (
-                                <Btn variant="primary" className="!px-2.5 !py-1.5 text-xs whitespace-normal leading-tight" onClick={() => confirmarEntregaVenda(v.id)}>
-                                  Confirmar entrega
-                                </Btn>
-                              )}
-                              {!isVendaPaga(v) && (
-                                <Btn variant="primary" className="!px-2.5 !py-1.5 text-xs whitespace-normal leading-tight" onClick={() => receberVenda(v.id)}>
-                                  Receber
-                                </Btn>
-                              )}
-                              <Btn variant="secondary" className="!px-2.5 !py-1.5 text-xs whitespace-normal leading-tight" onClick={() => editarVenda(v)}>
-                                Editar
-                              </Btn>
-                              <Btn variant="danger" className="!px-2.5 !py-1.5 text-xs whitespace-normal leading-tight" onClick={() => removerVenda(v.id)}>
-                                Excluir
-                              </Btn>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                  </div>
-                </div>
-                {vendasConcluidas.length === 0 && (
-                  <p className="text-amber-400/60 py-4">Nenhuma venda concluída ainda.</p>
-                )}
-              </Card>
-
-              <Card className="mb-6">
-                <h4 className="text-amber-200 font-medium mb-1">Produtos mais vendidos</h4>
-                <p className="text-amber-400/70 text-xs mb-4">
-                  Ranking por quantidade vendida nas vendas concluídas (valor já considera desconto).
-                  Pedidos pendentes aparecem como contagem extra.
-                </p>
-                {rankingProdutos.length > 0 ? (
-                  <div className="table-scroll">
-                    <table className="w-full text-sm min-w-[760px]">
-                      <thead>
-                        <tr className="text-amber-300 border-b border-amber-700">
-                          <th className="text-left py-2">#</th>
-                          <th className="text-left py-2">Produto</th>
-                          <th className="text-left py-2">Última venda</th>
-                          <th className="text-right py-2">Vendas</th>
-                          <th className="text-right py-2">Clientes</th>
-                          <th className="text-right py-2">Qtd vendida</th>
-                          <th className="text-right py-2">Valor total</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {rankingProdutos.map((p, idx) => (
-                          <tr key={p.nome} className="border-b border-amber-800/30">
-                            <td className="py-2 text-amber-400/80">{idx + 1}</td>
-                            <td className="py-2 font-medium">{p.nome}</td>
-                            <td className="py-2 text-amber-200">
-                              {p.ultimaVenda ? formatDate(p.ultimaVenda) : '—'}
-                            </td>
-                            <td className="py-2 text-right">
-                              {p.vendasConcluidas}
-                              {p.vendasEmProcessamento > 0 && (
-                                <span className="block text-xs text-amber-400/70">
-                                  +{p.vendasEmProcessamento} pendente{p.vendasEmProcessamento > 1 ? 's' : ''}
-                                </span>
-                              )}
-                            </td>
-                            <td className="py-2 text-right">{p.clientes}</td>
-                            <td className="py-2 text-right">
-                              {formatQuantidadeUnidade(p.quantidadeTotal, p.unidade)}
-                            </td>
-                            <td className="py-2 text-right font-semibold text-amber-100">
-                              {p.vendasConcluidas > 0 ? formatCurrency(p.valorTotal) : '—'}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                      <tfoot>
-                        <tr className="font-bold text-amber-100 border-t border-amber-700">
-                          <td colSpan={6} className="py-3 text-right">
-                            Total vendas concluídas
-                          </td>
-                          <td className="py-3 text-right">
-                            {formatCurrency(
-                              sumBy(
-                                rankingProdutos,
-                                (p) => p.valorTotal
-                              )
-                            )}
-                          </td>
-                        </tr>
-                      </tfoot>
-                    </table>
-                  </div>
-                ) : (
-                  <p className="text-amber-400/60 py-2">
-                    Nenhuma venda ainda para montar o ranking de produtos.
-                  </p>
-                )}
-              </Card>
-
-              <Card>
-                <h4 className="text-amber-200 font-medium mb-1">Melhores clientes</h4>
-                <p className="text-amber-400/70 text-xs mb-4">
-                  Ranking por valor total de vendas concluídas (quantidade e produtos comprados).
-                  Pedidos pendentes aparecem como contagem extra. A última compra é a data mais recente do cliente.
-                </p>
-                {rankingClientes.length > 0 ? (
-                  <div className="quadro-fit">
-                    <div className="quadro-fit-corpo">
-                    <table className="w-full text-sm">
-                      <colgroup>
-                        <col style={{ width: '6%' }} />
-                        <col style={{ width: '24%' }} />
-                        <col style={{ width: '16%' }} />
-                        <col style={{ width: '14%' }} />
-                        <col style={{ width: '16%' }} />
-                        <col style={{ width: '24%' }} />
-                      </colgroup>
-                      <thead>
-                        <tr className="text-amber-300 border-b border-amber-700">
-                          <th className="text-left py-2">#</th>
-                          <th className="text-left py-2">Cliente</th>
-                          <th className="text-left py-2">Última compra</th>
-                          <th className="text-right py-2">Vendas</th>
-                          <th className="text-right py-2">Qtd total</th>
-                          <th className="text-right py-2">Valor total</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {rankingClientes.map((c, idx) => (
-                          <React.Fragment key={c.cliente}>
-                            <tr className="border-b border-amber-800/30">
-                              <td className="py-2 text-amber-400/80" data-label="#">{idx + 1}</td>
-                              <td className="py-2 font-medium quadro-titulo" data-label="Cliente">
-                                {c.cliente}
-                              </td>
-                              <td className="py-2 text-amber-200" data-label="Última compra">
-                                {c.ultimaDataCompra ? formatDate(c.ultimaDataCompra) : '—'}
-                              </td>
-                              <td className="py-2 text-right" data-label="Vendas">
-                                {c.vendasConcluidas}
-                                {c.vendasEmProcessamento > 0 && (
-                                  <span className="block text-xs text-amber-400/70">
-                                    +{c.vendasEmProcessamento} pendente{c.vendasEmProcessamento > 1 ? 's' : ''}
-                                  </span>
-                                )}
-                              </td>
-                              <td className="py-2 text-right tabular-nums" data-label="Qtd total">{c.quantidadeTotal}</td>
-                              <td className="py-2 text-right font-semibold text-amber-100 tabular-nums" data-label="Valor total">
-                                {formatCurrency(c.valorTotal)}
-                              </td>
-                            </tr>
-                            <tr className="border-b border-amber-800/30">
-                              <td colSpan={6} className="py-2 text-amber-200/90 quadro-texto" data-label="Produtos comprados">
-                                <div className="space-y-1">
-                                  {c.produtos.map((p) => (
-                                    <div key={p.nome}>
-                                      {p.nome} — {formatQuantidadeUnidade(p.quantidade, p.unidade)} ({formatCurrency(p.valorTotal)})
-                                    </div>
-                                  ))}
-                                </div>
-                              </td>
-                            </tr>
-                          </React.Fragment>
-                        ))}
-                      </tbody>
-                      <tfoot>
-                        <tr className="font-bold text-amber-100 border-t border-amber-700">
-                          <td colSpan={5} className="py-3 text-right quadro-titulo" data-label="Total">
-                            Total vendas concluídas
-                          </td>
-                          <td className="py-3 text-right tabular-nums" data-label="Valor">
-                            {formatCurrency(
-                              sumBy(
-                                data.vendas.filter((v) => isVendaFinalizada(v)),
-                                (v) => v.total
-                              )
-                            )}
-                          </td>
-                        </tr>
-                      </tfoot>
-                    </table>
-                    </div>
-                  </div>
-                ) : (
-                  <p className="text-amber-400/60 py-2">
-                    Nenhuma venda concluída ainda para montar o ranking de clientes.
-                  </p>
-                )}
-              </Card>
+              {painelVendas === 'historico' && (
+                <PopupHistoricoVendas
+                  vendas={vendasConcluidas}
+                  destaqueId={vendaEditandoId}
+                  onEditar={(venda) => {
+                    setPainelVendas(null);
+                    editarVenda(venda);
+                  }}
+                  onExcluir={removerVenda}
+                  onReceber={receberVenda}
+                  onConfirmarEntrega={confirmarEntregaVenda}
+                  onFechar={fecharPainelVendas}
+                />
+              )}
+              {painelVendas === 'produtos' && (
+                <PopupProdutosMaisVendidos
+                  produtos={rankingProdutos}
+                  onFechar={fecharPainelVendas}
+                />
+              )}
+              {painelVendas === 'clientes' && (
+                <PopupMelhoresClientes
+                  clientes={rankingClientes}
+                  totalConcluidas={sumBy(
+                    data.vendas.filter((v) => isVendaFinalizada(v)),
+                    (v) => v.total
+                  )}
+                  onFechar={fecharPainelVendas}
+                />
+              )}
             </div>
           )}
 
