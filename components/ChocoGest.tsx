@@ -111,6 +111,7 @@ import {
   saldoIngredienteProducao,
   totalEntradaIngredientes,
   totalizarPerdasPorProduto,
+  type SaldoEstoque,
   type TotalPerdaProduto,
   totalVendidoProduto,
   validarIngredientesProducao,
@@ -1689,6 +1690,195 @@ function PopupTotalPerdas({
   );
 }
 
+const HISTORICOS_ESTOQUE = {
+  materia: {
+    tituloId: 'historico-materia-titulo',
+    titulo: 'Matérias-primas',
+    rotuloTotal: 'Total matérias-primas:',
+    vazioSaldo: 'Nenhuma matéria-prima em estoque.',
+    vazioLancamentos: 'Nenhum lançamento de matéria-prima.',
+  },
+  produtos: {
+    tituloId: 'historico-produtos-titulo',
+    titulo: 'Produtos gerados',
+    rotuloTotal: 'Total produtos gerados:',
+    vazioSaldo: 'Nenhum produto gerado em estoque. Registre produções para aparecer aqui.',
+    vazioLancamentos: 'Nenhum lançamento de produto gerado.',
+  },
+  gas: {
+    tituloId: 'historico-gas-titulo',
+    titulo: 'Gás de cozinha',
+    rotuloTotal: 'Total gás de cozinha:',
+    vazioSaldo: 'Nenhum gás em estoque. Lance a compra como Energia (Gás de Cozinha).',
+    vazioLancamentos: 'Nenhum lançamento de gás de cozinha.',
+  },
+  embalagem: {
+    tituloId: 'historico-embalagem-titulo',
+    titulo: 'Embalagem',
+    rotuloTotal: 'Total embalagem:',
+    vazioSaldo: 'Nenhuma embalagem em estoque. Lance a compra como Embalagem.',
+    vazioLancamentos: 'Nenhum lançamento de embalagem.',
+  },
+} as const;
+
+function PopupHistoricoEstoque({
+  tituloId,
+  titulo,
+  rotuloTotal,
+  saldos,
+  total,
+  vazioSaldo,
+  lancamentos,
+  vazioLancamentos,
+  destaqueId,
+  itemBaixo,
+  onEditar,
+  onExcluir,
+  onFechar,
+}: {
+  tituloId: string;
+  titulo: string;
+  rotuloTotal: string;
+  saldos: SaldoEstoque[];
+  total: number;
+  vazioSaldo: string;
+  lancamentos: EstoqueItem[];
+  vazioLancamentos: string;
+  destaqueId: number | null;
+  itemBaixo: (nome: string) => boolean;
+  onEditar: (item: EstoqueItem) => void;
+  onExcluir: (id: number) => void;
+  onFechar: () => void;
+}) {
+  return (
+    <PopupPainel
+      tituloId={tituloId}
+      titulo={titulo}
+      descricao="Saldo atual e os lançamentos que formam esse saldo."
+      onFechar={onFechar}
+    >
+      <h4 className="text-amber-200 font-medium mb-3">Saldo</h4>
+      {saldos.length > 0 ? (
+        <div className="quadro-fit">
+          <div className="quadro-fit-corpo">
+            <table className="w-full text-sm">
+              <colgroup>
+                <col style={{ width: '34%' }} />
+                <col style={{ width: '22%' }} />
+                <col style={{ width: '22%' }} />
+                <col style={{ width: '22%' }} />
+              </colgroup>
+              <thead>
+                <tr className="text-amber-300 border-b border-amber-700">
+                  <th className="text-left py-2">Nome</th>
+                  <th className="text-right py-2">Qtd Total</th>
+                  <th className="text-right py-2">Valor Médio</th>
+                  <th className="text-right py-2">Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {saldos.map((item) => (
+                  <tr
+                    key={`${item.nome}-${item.tipo}`}
+                    className={`border-b border-amber-800/30 ${itemBaixo(item.nome) ? 'bg-red-950/40' : ''}`}
+                  >
+                    <td className="py-2 quadro-titulo" data-label="Nome">
+                      <NomeComAlerta nome={item.nome} baixo={itemBaixo(item.nome)} />
+                    </td>
+                    <td className="py-2 text-right tabular-nums" data-label="Qtd Total">
+                      {formatQuantidadeUnidade(item.quantidade, item.unidade)}
+                    </td>
+                    <td className="py-2 text-right tabular-nums" data-label="Valor Médio">
+                      {formatCurrency(item.valorUnit)}
+                    </td>
+                    <td className="py-2 text-right tabular-nums" data-label="Total">
+                      {formatCurrency(item.quantidade * item.valorUnit)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr className="font-bold text-amber-100 border-t border-amber-700">
+                  <td colSpan={3} className="py-3 text-right quadro-titulo" data-label="Total">
+                    {rotuloTotal}
+                  </td>
+                  <td className="py-3 text-right tabular-nums" data-label="Valor">
+                    {formatCurrency(total)}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      ) : (
+        <p className="text-amber-400/60 py-2">{vazioSaldo}</p>
+      )}
+
+      <h4 className="text-amber-200 font-medium mt-6 mb-3">Lançamentos</h4>
+      {lancamentos.length > 0 ? (
+        <div className="quadro-fit">
+          <div className="quadro-fit-corpo">
+            <table className="w-full text-sm">
+              <colgroup>
+                <col style={{ width: '14%' }} />
+                <col style={{ width: '28%' }} />
+                <col style={{ width: '14%' }} />
+                <col style={{ width: '16%' }} />
+                <col style={{ width: '14%' }} />
+                <col style={{ width: '14%' }} />
+              </colgroup>
+              <thead>
+                <tr className="text-amber-300 border-b border-amber-700">
+                  <th className="text-left py-2">Data</th>
+                  <th className="text-left py-2">Nome</th>
+                  <th className="text-right py-2">Qtd</th>
+                  <th className="text-right py-2">Valor Unit.</th>
+                  <th className="text-right py-2">Total</th>
+                  <th className="text-right py-2">Ações</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lancamentos.map((item) => (
+                  <tr
+                    key={item.id}
+                    className={`border-b border-amber-800/30 ${destaqueId === item.id ? 'bg-amber-900/30' : ''}`}
+                  >
+                    <td className="py-2 text-amber-300 quadro-titulo" data-label="Data">
+                      {formatDate(item.data ?? '')}
+                    </td>
+                    <td className="py-2" data-label="Nome">{item.nome}</td>
+                    <td className="py-2 text-right tabular-nums" data-label="Qtd">
+                      {formatQuantidadeUnidade(item.quantidade, item.unidade)}
+                    </td>
+                    <td className="py-2 text-right tabular-nums" data-label="Valor Unit.">
+                      {formatCurrency(item.valorUnit)}
+                    </td>
+                    <td className="py-2 text-right tabular-nums" data-label="Total">
+                      {formatCurrency(item.quantidade * item.valorUnit)}
+                    </td>
+                    <td className="py-2 text-right quadro-acoes" data-label="Ações">
+                      <div className="flex flex-wrap justify-end gap-1">
+                        <Btn variant="secondary" className="!px-2.5 !py-1.5 text-xs" onClick={() => onEditar(item)}>
+                          Editar
+                        </Btn>
+                        <Btn variant="danger" className="!px-2.5 !py-1.5 text-xs" onClick={() => onExcluir(item.id)}>
+                          ✕
+                        </Btn>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : (
+        <p className="text-amber-400/60 py-4">{vazioLancamentos}</p>
+      )}
+    </PopupPainel>
+  );
+}
+
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block min-w-0">
@@ -1885,6 +2075,10 @@ export default function ChocoGest() {
   const fecharHistoricoCompras = useCallback(() => setHistoricoComprasAberto(false), []);
   const [painelProducao, setPainelProducao] = useState<null | 'historico' | 'perdas'>(null);
   const fecharPainelProducao = useCallback(() => setPainelProducao(null), []);
+  const [painelEstoque, setPainelEstoque] = useState<
+    null | 'materia' | 'produtos' | 'gas' | 'embalagem'
+  >(null);
+  const fecharPainelEstoque = useCallback(() => setPainelEstoque(null), []);
   const [clienteFoco, setClienteFoco] = useState(false);
   const clienteCampoRef = useRef<HTMLDivElement>(null);
   const [itemVenda, setItemVenda] = useState({
@@ -3743,6 +3937,7 @@ export default function ChocoGest() {
                 setPainelVendas(null);
                 setHistoricoComprasAberto(false);
                 setPainelProducao(null);
+                setPainelEstoque(null);
                 setActiveTab(tab.id);
               }}
               className={`touch-target shrink-0 px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
@@ -3768,6 +3963,7 @@ export default function ChocoGest() {
                   setPainelVendas(null);
                   setHistoricoComprasAberto(false);
                   setPainelProducao(null);
+                  setPainelEstoque(null);
                   setActiveTab(tab.id);
                 }}
                 className={`touch-target w-full text-left px-4 py-3 rounded-xl text-sm transition-all ${
@@ -4308,6 +4504,18 @@ export default function ChocoGest() {
                         Estoque baixo ({itensBaixos.length})
                       </Btn>
                     )}
+                    <Btn variant="secondary" onClick={() => setPainelEstoque('materia')}>
+                      Matérias
+                    </Btn>
+                    <Btn variant="secondary" onClick={() => setPainelEstoque('produtos')}>
+                      Produtos
+                    </Btn>
+                    <Btn variant="secondary" onClick={() => setPainelEstoque('gas')}>
+                      Gás
+                    </Btn>
+                    <Btn variant="secondary" onClick={() => setPainelEstoque('embalagem')}>
+                      Embalagem
+                    </Btn>
                     <Btn variant="secondary" onClick={() => gerarPdfEstoque(data)}>📄 PDF</Btn>
                   </>
                 }
@@ -4380,7 +4588,7 @@ export default function ChocoGest() {
                   Amêndoa Torrada entra como matéria-prima e aparece em Matérias-primas; na produção gera Nibs e Chá de Cacau.
                   Gás de Cozinha entra como Energia e aparece em Gás de cozinha; na produção entra no custo do lote.
                   Embalagem (caixa, rótulo, filme) entra como Embalagem e também entra no custo do lote, sem afetar a perda de massa.
-                  {estoqueEditandoId !== null && ' Use Editar na tabela abaixo para corrigir quantidades de lançamentos existentes.'}
+                  {estoqueEditandoId !== null && ' Use Editar no histórico de lançamentos para corrigir quantidades existentes.'}
                 </p>
                 <div className="flex flex-wrap gap-2 mt-4">
                   <Btn onClick={salvarItemEstoque}>
@@ -4511,75 +4719,7 @@ export default function ChocoGest() {
                 </div>
               </Card>
               <Card className="mb-6">
-                <h4 className="text-amber-200 font-medium mb-4">Saldo — Matérias-primas</h4>
-                <div className="table-scroll">
-                  <table className="w-full text-sm min-w-[520px]">
-                    <thead>
-                      <tr className="text-amber-300 border-b border-amber-700">
-                        <th className="text-left py-2">Nome</th>
-                        <th className="text-right py-2">Qtd Total</th>
-                        <th className="text-right py-2">Valor Médio</th>
-                        <th className="text-right py-2">Total</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {saldoMateriaPrima.map((item) => (
-                        <tr key={item.nome} className={classeLinhaSaldo(item.nome)}>
-                          <td className="py-2"><NomeComAlerta nome={item.nome} baixo={itemEstaBaixo(item.nome)} /></td>
-                          <td className="py-2 text-right">{formatQuantidadeUnidade(item.quantidade, item.unidade)}</td>
-                          <td className="py-2 text-right">{formatCurrency(item.valorUnit)}</td>
-                          <td className="py-2 text-right">{formatCurrency(item.quantidade * item.valorUnit)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                    <tfoot>
-                      <tr className="font-bold text-amber-100">
-                        <td colSpan={3} className="py-3 text-right">Total matérias-primas:</td>
-                        <td className="py-3 text-right">{formatCurrency(valorMateriaPrima)}</td>
-                      </tr>
-                    </tfoot>
-                  </table>
-                  {saldoMateriaPrima.length === 0 && (
-                    <p className="text-amber-400/60 py-4">Nenhuma matéria-prima em estoque.</p>
-                  )}
-                </div>
-              </Card>
-              <Card className="mb-6">
-                <h4 className="text-amber-200 font-medium mb-4">Saldo — Produtos gerados</h4>
-                <div className="table-scroll">
-                  <table className="w-full text-sm min-w-[520px]">
-                    <thead>
-                      <tr className="text-amber-300 border-b border-amber-700">
-                        <th className="text-left py-2">Nome</th>
-                        <th className="text-right py-2">Qtd Total</th>
-                        <th className="text-right py-2">Valor Médio</th>
-                        <th className="text-right py-2">Total</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {saldoProdutosGerados.map((item) => (
-                        <tr key={item.nome} className={classeLinhaSaldo(item.nome)}>
-                          <td className="py-2"><NomeComAlerta nome={item.nome} baixo={itemEstaBaixo(item.nome)} /></td>
-                          <td className="py-2 text-right">{formatQuantidadeUnidade(item.quantidade, item.unidade)}</td>
-                          <td className="py-2 text-right">{formatCurrency(item.valorUnit)}</td>
-                          <td className="py-2 text-right">{formatCurrency(item.quantidade * item.valorUnit)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                    <tfoot>
-                      <tr className="font-bold text-amber-100">
-                        <td colSpan={3} className="py-3 text-right">Total produtos gerados:</td>
-                        <td className="py-3 text-right">{formatCurrency(valorProdutosGerados)}</td>
-                      </tr>
-                    </tfoot>
-                  </table>
-                  {saldoProdutosGerados.length === 0 && (
-                    <p className="text-amber-400/60 py-4">
-                      Nenhum produto gerado em estoque. Registre produções para aparecer aqui.
-                    </p>
-                  )}
-                </div>
-                <p className="text-amber-400/70 text-xs mt-3">
+                <p className="text-amber-200 text-sm">
                   Valor total operacional: <strong>{formatCurrency(valorEstoque)}</strong>
                   {(valorEnergia > 0 || valorEmbalagem > 0) && (
                     <>
@@ -4592,238 +4732,46 @@ export default function ChocoGest() {
                   )}
                 </p>
               </Card>
-              <Card className="mb-6">
-                <h4 className="text-amber-200 font-medium mb-4">Saldo — Gás de cozinha</h4>
-                <div className="table-scroll">
-                  <table className="w-full text-sm min-w-[520px]">
-                    <thead>
-                      <tr className="text-amber-300 border-b border-amber-700">
-                        <th className="text-left py-2">Nome</th>
-                        <th className="text-right py-2">Qtd Total</th>
-                        <th className="text-right py-2">Valor Médio</th>
-                        <th className="text-right py-2">Total</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {saldoEnergia.map((item) => (
-                        <tr key={`${item.nome}-${item.tipo}`} className={classeLinhaSaldo(item.nome)}>
-                          <td className="py-2"><NomeComAlerta nome={item.nome} baixo={itemEstaBaixo(item.nome)} /></td>
-                          <td className="py-2 text-right">{formatQuantidadeUnidade(item.quantidade, item.unidade)}</td>
-                          <td className="py-2 text-right">{formatCurrency(item.valorUnit)}</td>
-                          <td className="py-2 text-right">{formatCurrency(item.quantidade * item.valorUnit)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                    <tfoot>
-                      <tr className="font-bold text-amber-100">
-                        <td colSpan={3} className="py-3 text-right">Total gás de cozinha:</td>
-                        <td className="py-3 text-right">{formatCurrency(valorEnergia)}</td>
-                      </tr>
-                    </tfoot>
-                  </table>
-                  {saldoEnergia.length === 0 && (
-                    <p className="text-amber-400/60 py-4">
-                      Nenhum gás em estoque. Lance a compra como Energia (Gás de Cozinha).
-                    </p>
-                  )}
-                </div>
-              </Card>
-              <Card className="mb-6">
-                <h4 className="text-amber-200 font-medium mb-4">Saldo — Embalagem</h4>
-                <div className="table-scroll">
-                  <table className="w-full text-sm min-w-[520px]">
-                    <thead>
-                      <tr className="text-amber-300 border-b border-amber-700">
-                        <th className="text-left py-2">Nome</th>
-                        <th className="text-right py-2">Qtd Total</th>
-                        <th className="text-right py-2">Valor Médio</th>
-                        <th className="text-right py-2">Total</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {saldoEmbalagem.map((item) => (
-                        <tr key={`${item.nome}-${item.tipo}`} className={classeLinhaSaldo(item.nome)}>
-                          <td className="py-2"><NomeComAlerta nome={item.nome} baixo={itemEstaBaixo(item.nome)} /></td>
-                          <td className="py-2 text-right">{formatQuantidadeUnidade(item.quantidade, item.unidade)}</td>
-                          <td className="py-2 text-right">{formatCurrency(item.valorUnit)}</td>
-                          <td className="py-2 text-right">{formatCurrency(item.quantidade * item.valorUnit)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                    <tfoot>
-                      <tr className="font-bold text-amber-100">
-                        <td colSpan={3} className="py-3 text-right">Total embalagem:</td>
-                        <td className="py-3 text-right">{formatCurrency(valorEmbalagem)}</td>
-                      </tr>
-                    </tfoot>
-                  </table>
-                  {saldoEmbalagem.length === 0 && (
-                    <p className="text-amber-400/60 py-4">
-                      Nenhuma embalagem em estoque. Lance a compra como Embalagem.
-                    </p>
-                  )}
-                </div>
-              </Card>
-              <Card className="mb-6">
-                <h4 className="text-amber-200 font-medium mb-4">Lançamentos — Matérias-primas</h4>
-                <div className="table-scroll">
-                  <table className="w-full text-sm min-w-[600px]">
-                    <thead>
-                      <tr className="text-amber-300 border-b border-amber-700">
-                        <th className="text-left py-2">Data</th>
-                        <th className="text-left py-2">Nome</th>
-                        <th className="text-right py-2">Qtd</th>
-                        <th className="text-right py-2">Valor Unit.</th>
-                        <th className="text-right py-2">Total</th>
-                        <th className="py-2"></th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {lancamentosMateriaPrima.map((item) => (
-                        <tr
-                          key={item.id}
-                          className={`border-b border-amber-800/30 ${estoqueEditandoId === item.id ? 'bg-amber-900/30' : ''}`}
-                        >
-                          <td className="py-2 text-amber-300">{formatDate(item.data ?? '')}</td>
-                          <td className="py-2">{item.nome}</td>
-                          <td className="py-2 text-right">{formatQuantidadeUnidade(item.quantidade, item.unidade)}</td>
-                          <td className="py-2 text-right">{formatCurrency(item.valorUnit)}</td>
-                          <td className="py-2 text-right">{formatCurrency(item.quantidade * item.valorUnit)}</td>
-                          <td className="py-2 text-right">
-                            <div className="flex justify-end gap-2">
-                              <Btn variant="secondary" onClick={() => editarItemEstoque(item)}>Editar</Btn>
-                              <Btn variant="danger" onClick={() => removerItemEstoque(item.id)}>✕</Btn>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                  {lancamentosMateriaPrima.length === 0 && (
-                    <p className="text-amber-400/60 py-4">Nenhum lançamento de matéria-prima.</p>
-                  )}
-                </div>
-              </Card>
-              <Card>
-                <h4 className="text-amber-200 font-medium mb-4">Lançamentos — Produtos gerados</h4>
-                <div className="table-scroll">
-                  <table className="w-full text-sm min-w-[600px]">
-                    <thead>
-                      <tr className="text-amber-300 border-b border-amber-700">
-                        <th className="text-left py-2">Data</th>
-                        <th className="text-left py-2">Nome</th>
-                        <th className="text-right py-2">Qtd</th>
-                        <th className="text-right py-2">Valor Unit.</th>
-                        <th className="text-right py-2">Total</th>
-                        <th className="py-2"></th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {lancamentosProdutosGerados.map((item) => (
-                        <tr
-                          key={item.id}
-                          className={`border-b border-amber-800/30 ${estoqueEditandoId === item.id ? 'bg-amber-900/30' : ''}`}
-                        >
-                          <td className="py-2 text-amber-300">{formatDate(item.data ?? '')}</td>
-                          <td className="py-2">{item.nome}</td>
-                          <td className="py-2 text-right">{formatQuantidadeUnidade(item.quantidade, item.unidade)}</td>
-                          <td className="py-2 text-right">{formatCurrency(item.valorUnit)}</td>
-                          <td className="py-2 text-right">{formatCurrency(item.quantidade * item.valorUnit)}</td>
-                          <td className="py-2 text-right">
-                            <div className="flex justify-end gap-2">
-                              <Btn variant="secondary" onClick={() => editarItemEstoque(item)}>Editar</Btn>
-                              <Btn variant="danger" onClick={() => removerItemEstoque(item.id)}>✕</Btn>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                  {lancamentosProdutosGerados.length === 0 && (
-                    <p className="text-amber-400/60 py-4">Nenhum lançamento de produto gerado.</p>
-                  )}
-                </div>
-              </Card>
-              <Card className="mt-6">
-                <h4 className="text-amber-200 font-medium mb-4">Lançamentos — Gás de cozinha</h4>
-                <div className="table-scroll">
-                  <table className="w-full text-sm min-w-[600px]">
-                    <thead>
-                      <tr className="text-amber-300 border-b border-amber-700">
-                        <th className="text-left py-2">Data</th>
-                        <th className="text-left py-2">Nome</th>
-                        <th className="text-right py-2">Qtd</th>
-                        <th className="text-right py-2">Valor Unit.</th>
-                        <th className="text-right py-2">Total</th>
-                        <th className="py-2"></th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {lancamentosEnergia.map((item) => (
-                        <tr
-                          key={item.id}
-                          className={`border-b border-amber-800/30 ${estoqueEditandoId === item.id ? 'bg-amber-900/30' : ''}`}
-                        >
-                          <td className="py-2 text-amber-300">{formatDate(item.data ?? '')}</td>
-                          <td className="py-2">{item.nome}</td>
-                          <td className="py-2 text-right">{formatQuantidadeUnidade(item.quantidade, item.unidade)}</td>
-                          <td className="py-2 text-right">{formatCurrency(item.valorUnit)}</td>
-                          <td className="py-2 text-right">{formatCurrency(item.quantidade * item.valorUnit)}</td>
-                          <td className="py-2 text-right">
-                            <div className="flex justify-end gap-2">
-                              <Btn variant="secondary" onClick={() => editarItemEstoque(item)}>Editar</Btn>
-                              <Btn variant="danger" onClick={() => removerItemEstoque(item.id)}>✕</Btn>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                  {lancamentosEnergia.length === 0 && (
-                    <p className="text-amber-400/60 py-4">Nenhum lançamento de gás de cozinha.</p>
-                  )}
-                </div>
-              </Card>
-              <Card className="mt-6">
-                <h4 className="text-amber-200 font-medium mb-4">Lançamentos — Embalagem</h4>
-                <div className="table-scroll">
-                  <table className="w-full text-sm min-w-[600px]">
-                    <thead>
-                      <tr className="text-amber-300 border-b border-amber-700">
-                        <th className="text-left py-2">Data</th>
-                        <th className="text-left py-2">Nome</th>
-                        <th className="text-right py-2">Qtd</th>
-                        <th className="text-right py-2">Valor Unit.</th>
-                        <th className="text-right py-2">Total</th>
-                        <th className="py-2"></th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {lancamentosEmbalagem.map((item) => (
-                        <tr
-                          key={item.id}
-                          className={`border-b border-amber-800/30 ${estoqueEditandoId === item.id ? 'bg-amber-900/30' : ''}`}
-                        >
-                          <td className="py-2 text-amber-300">{formatDate(item.data ?? '')}</td>
-                          <td className="py-2">{item.nome}</td>
-                          <td className="py-2 text-right">{formatQuantidadeUnidade(item.quantidade, item.unidade)}</td>
-                          <td className="py-2 text-right">{formatCurrency(item.valorUnit)}</td>
-                          <td className="py-2 text-right">{formatCurrency(item.quantidade * item.valorUnit)}</td>
-                          <td className="py-2 text-right">
-                            <div className="flex justify-end gap-2">
-                              <Btn variant="secondary" onClick={() => editarItemEstoque(item)}>Editar</Btn>
-                              <Btn variant="danger" onClick={() => removerItemEstoque(item.id)}>✕</Btn>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                  {lancamentosEmbalagem.length === 0 && (
-                    <p className="text-amber-400/60 py-4">Nenhum lançamento de embalagem.</p>
-                  )}
-                </div>
-              </Card>
+              {painelEstoque && (
+                <PopupHistoricoEstoque
+                  {...HISTORICOS_ESTOQUE[painelEstoque]}
+                  saldos={
+                    painelEstoque === 'materia'
+                      ? saldoMateriaPrima
+                      : painelEstoque === 'produtos'
+                        ? saldoProdutosGerados
+                        : painelEstoque === 'gas'
+                          ? saldoEnergia
+                          : saldoEmbalagem
+                  }
+                  total={
+                    painelEstoque === 'materia'
+                      ? valorMateriaPrima
+                      : painelEstoque === 'produtos'
+                        ? valorProdutosGerados
+                        : painelEstoque === 'gas'
+                          ? valorEnergia
+                          : valorEmbalagem
+                  }
+                  lancamentos={
+                    painelEstoque === 'materia'
+                      ? lancamentosMateriaPrima
+                      : painelEstoque === 'produtos'
+                        ? lancamentosProdutosGerados
+                        : painelEstoque === 'gas'
+                          ? lancamentosEnergia
+                          : lancamentosEmbalagem
+                  }
+                  destaqueId={estoqueEditandoId}
+                  itemBaixo={itemEstaBaixo}
+                  onEditar={(item) => {
+                    setPainelEstoque(null);
+                    editarItemEstoque(item);
+                  }}
+                  onExcluir={removerItemEstoque}
+                  onFechar={fecharPainelEstoque}
+                />
+              )}
             </div>
           )}
 
