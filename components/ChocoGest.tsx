@@ -111,6 +111,7 @@ import {
   saldoIngredienteProducao,
   totalEntradaIngredientes,
   totalizarPerdasPorProduto,
+  type TotalPerdaProduto,
   totalVendidoProduto,
   validarIngredientesProducao,
   vendasDoProduto,
@@ -1500,6 +1501,194 @@ function PopupHistoricoCompras({
   );
 }
 
+function PopupHistoricoProducoes({
+  producoes,
+  destaqueId,
+  onEditar,
+  onExcluir,
+  onFechar,
+}: {
+  producoes: Producao[];
+  destaqueId: number | null;
+  onEditar: (producao: Producao) => void;
+  onExcluir: (id: number) => void;
+  onFechar: () => void;
+}) {
+  const lista = producoes.slice().reverse();
+  return (
+    <PopupPainel
+      tituloId="historico-producoes-titulo"
+      titulo="Histórico de produções"
+      descricao="Lotes já registrados. Editar ou excluir ajusta o estoque."
+      onFechar={onFechar}
+    >
+      {lista.length > 0 ? (
+        <div className="quadro-fit">
+          <div className="quadro-fit-corpo">
+            <table className="w-full text-sm">
+              <colgroup>
+                <col style={{ width: '12%' }} />
+                <col style={{ width: '12%' }} />
+                <col style={{ width: '22%' }} />
+                <col style={{ width: '16%' }} />
+                <col style={{ width: '12%' }} />
+                <col style={{ width: '16%' }} />
+                <col style={{ width: '10%' }} />
+              </colgroup>
+              <thead>
+                <tr className="text-amber-300 border-b border-amber-700">
+                  <th className="text-left py-2">Data</th>
+                  <th className="text-left py-2">Lote</th>
+                  <th className="text-left py-2">Produtos</th>
+                  <th className="text-right py-2">Qtd</th>
+                  <th className="text-right py-2">Perda</th>
+                  <th className="text-right py-2">Custo</th>
+                  <th className="text-right py-2">Ações</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lista.map((p) => (
+                  <tr
+                    key={p.id}
+                    className={`border-b border-amber-800/30 ${destaqueId === p.id ? 'bg-amber-900/30' : ''}`}
+                  >
+                    <td className="py-2 quadro-titulo" data-label="Data">{formatDate(p.data)}</td>
+                    <td className="py-2" data-label="Lote">{p.lote}</td>
+                    <td className="py-2 quadro-texto" data-label="Produtos">{rotuloProdutosProducao(p)}</td>
+                    <td className="py-2 text-right" data-label="Qtd">
+                      {produtosDaProducao(p)
+                        .map((prod) => descreverQuantidadeFracionada(prod))
+                        .join(' + ')}
+                    </td>
+                    <td className="py-2 text-right text-amber-300/80" data-label="Perda">
+                      {p.quantidadePerdida &&
+                      p.quantidadePerdida > 0 &&
+                      !produtosDaProducao(p).every((prod) => ehUnidadeContagem(prod.unidade)) ? (
+                        <>
+                          {p.percentualPerda ?? 0}%
+                          <span className="block text-xs text-amber-400/60">
+                            −{formatQuantidadeUnidade(p.quantidadePerdida, unidadePerdaDaProducao(p))}
+                          </span>
+                        </>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                    <td className="py-2 text-right" data-label="Custo">
+                      {formatCurrency(p.custoEstimado)}
+                      {produtosDaProducao(p).length > 1 && (
+                        <span className="block text-xs text-amber-400/70 font-normal">
+                          {produtosDaProducao(p)
+                            .map((prod) => {
+                              const unitario =
+                                prod.quantidade > 0 ? (prod.custoAlocado ?? 0) / prod.quantidade : 0;
+                              return `${prod.nome} ${formatCurrency(unitario)}`;
+                            })
+                            .join(' · ')}
+                        </span>
+                      )}
+                      {custoEnergiaProducao(p.ingredientes) > 0 && (
+                        <span className="block text-xs text-amber-400/60">
+                          incl. {formatCurrency(custoEnergiaProducao(p.ingredientes))} de gás
+                        </span>
+                      )}
+                      {custoEmbalagemProducao(p.ingredientes) > 0 && (
+                        <span className="block text-xs text-amber-400/60">
+                          incl. {formatCurrency(custoEmbalagemProducao(p.ingredientes))} de embalagem
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-2 text-right quadro-acoes" data-label="Ações">
+                      <div className="flex flex-wrap justify-end gap-1">
+                        <Btn variant="secondary" className="!px-2.5 !py-1.5 text-xs" onClick={() => onEditar(p)}>
+                          Editar
+                        </Btn>
+                        <Btn variant="danger" className="!px-2.5 !py-1.5 text-xs" onClick={() => onExcluir(p.id)}>
+                          Excluir
+                        </Btn>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : (
+        <p className="text-amber-400/60 py-4">Nenhuma produção registrada.</p>
+      )}
+    </PopupPainel>
+  );
+}
+
+function PopupTotalPerdas({
+  perdas,
+  onFechar,
+}: {
+  perdas: TotalPerdaProduto[];
+  onFechar: () => void;
+}) {
+  return (
+    <PopupPainel
+      tituloId="total-perdas-titulo"
+      titulo="Totalização de perdas por produto"
+      descricao="Soma das perdas de peso por produto, nos lotes que registram perda."
+      onFechar={onFechar}
+    >
+      {perdas.length > 0 ? (
+        <div className="quadro-fit">
+          <div className="quadro-fit-corpo">
+            <table className="w-full text-sm">
+              <colgroup>
+                <col style={{ width: '22%' }} />
+                <col style={{ width: '14%' }} />
+                <col style={{ width: '16%' }} />
+                <col style={{ width: '16%' }} />
+                <col style={{ width: '16%' }} />
+                <col style={{ width: '16%' }} />
+              </colgroup>
+              <thead>
+                <tr className="text-amber-300 border-b border-amber-700">
+                  <th className="text-left py-2">Produto</th>
+                  <th className="text-right py-2">Lançamentos</th>
+                  <th className="text-right py-2">Entrada total</th>
+                  <th className="text-right py-2">Saída total</th>
+                  <th className="text-right py-2">Perda total</th>
+                  <th className="text-right py-2">Perda média</th>
+                </tr>
+              </thead>
+              <tbody>
+                {perdas.map((item) => (
+                  <tr key={`${item.produto}-${item.unidade}`} className="border-b border-amber-800/30">
+                    <td className="py-2 font-medium quadro-titulo" data-label="Produto">{item.produto}</td>
+                    <td className="py-2 text-right" data-label="Lançamentos">{item.lancamentos}</td>
+                    <td className="py-2 text-right tabular-nums" data-label="Entrada total">
+                      {formatQuantidadeUnidade(item.entradaTotal, item.unidade)}
+                    </td>
+                    <td className="py-2 text-right tabular-nums" data-label="Saída total">
+                      {formatQuantidadeUnidade(item.saidaTotal, item.unidade)}
+                    </td>
+                    <td className="py-2 text-right text-amber-300/80 tabular-nums" data-label="Perda total">
+                      −{formatQuantidadeUnidade(item.perdaTotal, item.unidade)}
+                    </td>
+                    <td className="py-2 text-right tabular-nums" data-label="Perda média">
+                      {item.perdaPercentualMedia}%
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : (
+        <p className="text-amber-400/60 py-2">
+          Nenhuma perda registrada ainda. Lance matéria-prima e produto gerado para o sistema calcular.
+        </p>
+      )}
+    </PopupPainel>
+  );
+}
+
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block min-w-0">
@@ -1694,6 +1883,8 @@ export default function ChocoGest() {
   const fecharPainelVendas = useCallback(() => setPainelVendas(null), []);
   const [historicoComprasAberto, setHistoricoComprasAberto] = useState(false);
   const fecharHistoricoCompras = useCallback(() => setHistoricoComprasAberto(false), []);
+  const [painelProducao, setPainelProducao] = useState<null | 'historico' | 'perdas'>(null);
+  const fecharPainelProducao = useCallback(() => setPainelProducao(null), []);
   const [clienteFoco, setClienteFoco] = useState(false);
   const clienteCampoRef = useRef<HTMLDivElement>(null);
   const [itemVenda, setItemVenda] = useState({
@@ -3551,6 +3742,7 @@ export default function ChocoGest() {
               onClick={() => {
                 setPainelVendas(null);
                 setHistoricoComprasAberto(false);
+                setPainelProducao(null);
                 setActiveTab(tab.id);
               }}
               className={`touch-target shrink-0 px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
@@ -3575,6 +3767,7 @@ export default function ChocoGest() {
                 onClick={() => {
                   setPainelVendas(null);
                   setHistoricoComprasAberto(false);
+                  setPainelProducao(null);
                   setActiveTab(tab.id);
                 }}
                 className={`touch-target w-full text-left px-4 py-3 rounded-xl text-sm transition-all ${
@@ -5396,7 +5589,20 @@ export default function ChocoGest() {
           {/* PRODUÇÃO */}
           {activeTab === 'producao' && (
             <div>
-              <SectionTitle>Produção</SectionTitle>
+              <SectionTitle
+                action={
+                  <>
+                    <Btn variant="secondary" onClick={() => setPainelProducao('historico')}>
+                      Histórico
+                    </Btn>
+                    <Btn variant="secondary" onClick={() => setPainelProducao('perdas')}>
+                      Perdas
+                    </Btn>
+                  </>
+                }
+              >
+                Produção
+              </SectionTitle>
               <Card className="mb-6">
                 {producaoEditandoId !== null && (
                   <p className="text-amber-300 text-sm mb-4">
@@ -5778,118 +5984,21 @@ export default function ChocoGest() {
                   )}
                 </div>
               </Card>
-              <Card>
-                <div className="table-scroll">
-                  <table className="w-full text-sm min-w-[640px]">
-                    <thead><tr className="text-amber-300 border-b border-amber-700">
-                      <th className="text-left py-2">Data</th><th className="text-left py-2">Lote</th>
-                      <th className="text-left py-2">Produtos</th><th className="text-right py-2">Qtd</th>
-                      <th className="text-right py-2">Perda</th>
-                      <th className="text-right py-2">Custo</th>
-                      <th className="text-right py-2 w-32">Ações</th>
-                    </tr></thead>
-                    <tbody>
-                      {data.producoes.slice().reverse().map((p) => (
-                        <tr
-                          key={p.id}
-                          className={`border-b border-amber-800/30 ${producaoEditandoId === p.id ? 'bg-amber-900/30' : ''}`}
-                        >
-                          <td className="py-2">{formatDate(p.data)}</td>
-                          <td className="py-2">{p.lote}</td>
-                          <td className="py-2">{rotuloProdutosProducao(p)}</td>
-                          <td className="py-2 text-right">
-                            {produtosDaProducao(p)
-                              .map((prod) => descreverQuantidadeFracionada(prod))
-                              .join(' + ')}
-                          </td>
-                          <td className="py-2 text-right text-amber-300/80">
-                            {p.quantidadePerdida &&
-                            p.quantidadePerdida > 0 &&
-                            !produtosDaProducao(p).every((prod) => ehUnidadeContagem(prod.unidade)) ? (
-                              <>
-                                {p.percentualPerda ?? 0}%
-                                <span className="block text-xs text-amber-400/60">
-                                  −{formatQuantidadeUnidade(p.quantidadePerdida, unidadePerdaDaProducao(p))}
-                                </span>
-                              </>
-                            ) : (
-                              '—'
-                            )}
-                          </td>
-                          <td className="py-2 text-right">
-                            {formatCurrency(p.custoEstimado)}
-                            {produtosDaProducao(p).length > 1 && (
-                              <span className="block text-xs text-amber-400/70 font-normal">
-                                {produtosDaProducao(p)
-                                  .map((prod) => {
-                                    const unitario =
-                                      prod.quantidade > 0 ? (prod.custoAlocado ?? 0) / prod.quantidade : 0;
-                                    return `${prod.nome} ${formatCurrency(unitario)}`;
-                                  })
-                                  .join(' · ')}
-                              </span>
-                            )}
-                            {custoEnergiaProducao(p.ingredientes) > 0 && (
-                              <span className="block text-xs text-amber-400/60">
-                                incl. {formatCurrency(custoEnergiaProducao(p.ingredientes))} de gás
-                              </span>
-                            )}
-                            {custoEmbalagemProducao(p.ingredientes) > 0 && (
-                              <span className="block text-xs text-amber-400/60">
-                                incl. {formatCurrency(custoEmbalagemProducao(p.ingredientes))} de embalagem
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-2 text-right whitespace-nowrap">
-                            <Btn variant="secondary" onClick={() => editarProducao(p)}>Editar</Btn>
-                            {' '}
-                            <Btn variant="danger" onClick={() => removerProducao(p.id)}>Excluir</Btn>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                {data.producoes.length === 0 && <p className="text-amber-400/60 py-4">Nenhuma produção registrada.</p>}
-              </Card>
-
-              <Card className="mt-6">
-                <h3 className="text-lg font-semibold text-amber-200 mb-4">Totalização de perdas por produto</h3>
-                {totalPerdasPorProduto.length > 0 ? (
-                  <div className="table-scroll">
-                    <table className="w-full text-sm min-w-[560px]">
-                      <thead>
-                        <tr className="text-amber-300 border-b border-amber-700">
-                          <th className="text-left py-2">Produto</th>
-                          <th className="text-right py-2">Lançamentos</th>
-                          <th className="text-right py-2">Entrada total</th>
-                          <th className="text-right py-2">Saída total</th>
-                          <th className="text-right py-2">Perda total</th>
-                          <th className="text-right py-2">Perda média</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {totalPerdasPorProduto.map((item) => (
-                          <tr key={`${item.produto}-${item.unidade}`} className="border-b border-amber-800/30">
-                            <td className="py-2">{item.produto}</td>
-                            <td className="py-2 text-right">{item.lancamentos}</td>
-                            <td className="py-2 text-right">{formatQuantidadeUnidade(item.entradaTotal, item.unidade)}</td>
-                            <td className="py-2 text-right">{formatQuantidadeUnidade(item.saidaTotal, item.unidade)}</td>
-                            <td className="py-2 text-right text-amber-300/80">
-                              −{formatQuantidadeUnidade(item.perdaTotal, item.unidade)}
-                            </td>
-                            <td className="py-2 text-right">{item.perdaPercentualMedia}%</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : (
-                  <p className="text-amber-400/60 py-2">
-                    Nenhuma perda registrada ainda. Lance matéria-prima e produto gerado para o sistema calcular.
-                  </p>
-                )}
-              </Card>
+              {painelProducao === 'historico' && (
+                <PopupHistoricoProducoes
+                  producoes={data.producoes}
+                  destaqueId={producaoEditandoId}
+                  onEditar={(producao) => {
+                    setPainelProducao(null);
+                    editarProducao(producao);
+                  }}
+                  onExcluir={removerProducao}
+                  onFechar={fecharPainelProducao}
+                />
+              )}
+              {painelProducao === 'perdas' && (
+                <PopupTotalPerdas perdas={totalPerdasPorProduto} onFechar={fecharPainelProducao} />
+              )}
             </div>
           )}
 
